@@ -1,0 +1,32 @@
+// Reference values from the original JavaScript metrics (unified draft modules), for checking the Python port.
+// usage: node dump.js <data.json> <out.json>
+const fs = require('fs'), vm = require('vm'), path = require('path');
+const JS = '/home/claude/unified/src/js/';
+const ctx = { window: {}, document: { documentElement: {} }, getComputedStyle: () => ({ getPropertyValue: () => '' }), console, d3: null };
+ctx.window.window = ctx.window;
+ctx.window.CV_CATEGORIES = JSON.parse(fs.readFileSync('/home/claude/crime-dashboard-streamlit/config/categories.json', 'utf8'));
+vm.createContext(ctx);
+for (const f of ['00_core.js', '10_data.js', '20_metrics.js']) vm.runInContext(fs.readFileSync(JS + f, 'utf8'), ctx, { filename: f });
+const CV = ctx.window.CV, D = CV.data, M = CV.metrics, cfg = CV.config;
+CV.data.ingest(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')));
+const out = { hasCat: D.hasCategoryCases() };
+const years = D.completeYears();
+const ents = D.list('type').filter((e) => M.volume(e) >= 25);
+out.typeIds = ents.map((e) => e.id);
+const prof = M.profile(ents, 'season', years);
+out.agree = M.similarity(prof);
+out.recurrence = M.recurrence(ents, years).map((r) => ({ q: r.q, obs: r.obs, lo: r.lo, hi: r.hi, p: r.p, level: r.level, looP: r.looP }));
+const cents = cfg.categories.map((c) => ({ id: 'c:' + c.id, cat: c, label: c.label, records: D.categorySeries(c.id, null, 'records') }));
+const profC = M.profile(cents, 'season', years);
+const F = M.quarterFlags(profC);
+out.flags = { noise: F.noise, unusualAt: F.unusualAt, rows: [...F.rows.entries()].map(([k, r]) => ({ k, consistent: r.consistent, med: r.med, years: [...r.years.entries()].map(([y, v]) => [y, v.residual, v.unusual, v.brk]) })) };
+const ev = cfg.events.find((x) => x.focus);
+const series = [{ id: 'cases', v: D.categorySeries('cases') }].concat(cfg.categories.map((c) => ({ id: c.id, v: D.categorySeries(c.id) })));
+out.event = series.map((x) => { const w = M.eventWindow(x.v, ev); return { id: x.id, shock: w.shock, persist: w.persist, cls: w.cls, far: w.far, base: w.base, nAfter: w.nAfter, pts: w.pts.map((p) => [p.k, p.dev, p.expected, p.actual, p.lo, p.hi, p.n]) }; });
+out.eventTypes = ents.map((t) => { const w = M.eventWindow(t.records, ev); return w ? { id: t.id, shock: w.shock, persist: w.persist, cls: w.cls, base: w.base } : null; });
+const K = cfg.comove, pick = K.pick;
+const tents = D.list('type').filter((e) => M.volume(e) >= K.minMedian && !K.excludeGroups.includes(e.groupCode) && !(pick.exclude || []).includes(e.code));
+out.trend = tents.map((e) => { const t = M.trend(e.records); return { id: e.id, yearly: t.yearly, r2: t.r2, change: t.change }; });
+out.banned = [...M.bannedPeriods()].sort((a, b) => a - b);
+fs.writeFileSync(process.argv[3], JSON.stringify(out));
+console.log('ok', out.hasCat, ents.length, tents.length);

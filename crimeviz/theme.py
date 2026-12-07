@@ -1,0 +1,100 @@
+"""
+theme.py — the one design language of the dashboard (team decision 6): colours with a fixed meaning, one type
+scale, one chart frame. Every chart and page takes its colours and fonts from here.
+
+Colour roles
+  CATEGORY   the seven offence characters (the palette of research question 3), identical in every part;
+             "other" (police group 1200) is neutral grey
+  YEAR       one colour per year (question 3)
+  LEVEL      ordered levels (low / middle / high) — one hue, light to dark
+  SEQ        magnitude (rates, counts in a heatmap) — one hue, light to dark
+  DIVERGING  below / above an even point (similarity, change) — two hues around a grey middle
+  CLUSTER    cluster numbers — categorical, never reused for offence characters
+"""
+FONT = "'IBM Plex Sans Hebrew', 'Heebo', 'Segoe UI', Arial, sans-serif"
+FONT_DISPLAY = "'Frank Ruhl Libre', 'David Libre', 'Times New Roman', serif"
+
+INK, INK2, INK3 = "#101a26", "#4a5563", "#656f7c"
+LINE, AXIS, WASH, BG, SURFACE = "#dfe3e8", "#b9c0c9", "#eef1f5", "#f3f5f7", "#fcfcfd"
+MUTED = "#b4bbc6"
+EVENT = "#5b45c6"
+
+CATEGORY = {"security": "#2a78d6", "property": "#eb6834", "violence": "#1baf7a", "life": "#eda100",
+            "order": "#e87ba4", "enforce": "#008300", "fraud": "#6250d6", "other": "#8b95a3"}
+YEAR = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"]
+LEVEL = ["#a9c8ec", "#4f8fd9", "#16457f"]              # low, middle, high
+SEQ = ["#f1f5fb", "#c9daf0", "#8fb4e2", "#4f8fd9", "#1f5fae", "#0f3463"]
+DIV_NEG, DIV_MID, DIV_POS = "#b0561a", "#eef0f2", "#00696d"
+CLUSTER = ["#2a78d6", "#d95926", "#199e70", "#9085e9", "#c98500", "#d55181"]
+QUARTILE = ["#c9daf0", "#8fb4e2", "#4f8fd9", "#16457f"]   # quartiles of a rate: one hue, ordered
+OUTLIER = "#101a26"
+
+
+def year_color(year, years):
+    return YEAR[sorted(years).index(year) % len(YEAR)]
+
+
+def cluster_color(k):
+    return CLUSTER[(int(k) - 1) % len(CLUSTER)]
+
+
+def seq_scale(colors=None):
+    c = colors or SEQ
+    return [[i / (len(c) - 1), col] for i, col in enumerate(c)]
+
+
+def diverging_scale():
+    return [[0.0, DIV_NEG], [0.5, DIV_MID], [1.0, DIV_POS]]
+
+
+def base_layout(height=380, **extra):
+    """The common frame of every Plotly chart: transparent background, recessive grid, right-aligned hover."""
+    lay = {
+        "height": height,
+        "margin": {"l": 56, "r": 24, "t": 24, "b": 56},
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "font": {"family": FONT, "size": 13, "color": INK},
+        "hoverlabel": {"bgcolor": "#ffffff", "bordercolor": LINE, "font": {"family": FONT, "size": 13, "color": INK}, "align": "right"},
+        "legend": {"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1, "font": {"size": 12}},
+        "xaxis": axis(),
+        "yaxis": axis(),
+        "separators": ".,",
+    }
+    lay.update(extra)
+    return lay
+
+
+def axis(title=None, **extra):
+    a = {"gridcolor": LINE, "linecolor": AXIS, "zeroline": False, "tickfont": {"size": 12, "color": INK2}, "automargin": True}
+    if title:
+        a["title"] = {"text": title, "font": {"size": 12, "color": INK2}}
+    a.update(extra)
+    return a
+
+
+# CSS for the Streamlit page: Hebrew right-to-left text, the type scale, cards; charts stay left-to-right
+# inside (Plotly lays out its own text and mirrors badly under direction: rtl).
+CSS = f"""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@400;500;600&family=Frank+Ruhl+Libre:wght@700&display=swap');
+html, body, [class*="st-"], .stMarkdown, .stText, button, input, select, textarea {{ font-family: {FONT}; }}
+.stApp {{ background: {BG}; }}
+.main .block-container, [data-testid="stMainBlockContainer"] {{ direction: rtl; text-align: right; max-width: 1240px; }}
+[data-testid="stSidebar"] {{ direction: rtl; text-align: right; }}
+[data-testid="stMarkdownContainer"] ul, [data-testid="stMarkdownContainer"] ol {{ padding-right: 1.2rem; padding-left: 0; }}
+[data-testid="stPlotlyChart"], .js-plotly-plot, [data-testid="stDataFrame"] {{ direction: ltr; }}
+[data-testid="stExpander"] summary {{ flex-direction: row-reverse; justify-content: flex-end; gap: .4rem; }}
+h1, h2, h3 {{ font-family: {FONT_DISPLAY}; color: {INK}; letter-spacing: 0; }}
+.cv-eyebrow {{ color: {INK3}; font-size: .85rem; font-weight: 600; margin: 0 0 .1rem; }}
+.cv-question {{ color: {INK2}; font-size: 1.05rem; margin: .1rem 0 .6rem; }}
+.cv-finding {{ background: {SURFACE}; border-inline-start: 4px solid {EVENT}; padding: .6rem .9rem; border-radius: 6px; margin: .3rem 0 .8rem; }}
+.cv-unit {{ color: {INK3}; font-size: .85rem; margin: -.2rem 0 .4rem; }}
+.cv-note {{ color: {INK2}; font-size: .88rem; background: {WASH}; border-radius: 6px; padding: .45rem .75rem; margin: .3rem 0 .6rem; }}
+.cv-card {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 10px; padding: .8rem 1rem; height: 100%; }}
+.cv-card h4 {{ margin: 0 0 .3rem; font-size: 1rem; }}
+.cv-chip {{ display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-inline-end: .35rem; vertical-align: middle; }}
+.cv-kpi b {{ font-size: 1.6rem; font-family: {FONT_DISPLAY}; display: block; }}
+.cv-kpi span {{ color: {INK3}; font-size: .85rem; }}
+</style>
+"""

@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+# The police files are large (about 75 MB each) and stay on your computer; see data/raw/README.md
+data/raw/police/*.csv
+*.tmp
+.DS_Store

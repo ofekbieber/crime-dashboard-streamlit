@@ -1,0 +1,147 @@
+{
+  "_about": "The offence classification of the whole project (team decision 9, 7.12.2026): seven offence characters, the same in research questions 1, 2 and 3. A record takes the category of its type when the type is listed under 'types' (a type-level override), otherwise the category of its police group ('groups'). Police group 1200 ('other offences') has no category and is shown as 'other'; groups -1 (input error) and 1300 (definition clauses) are not offences and are removed everywhere. 'color' is the position in the shared palette (crimeviz/theme.py). After a change run pipeline/run_all.py and analysis/doc_classes.py.",
+  "categories": [
+    {
+      "id": "security",
+      "color": 1,
+      "label": "ביטחון",
+      "desc": "עבירות ביטחון, יידוי אבנים, אמל\"ח, הסתה",
+      "groups": [
+        "100"
+      ],
+      "types": [
+        "725"
+      ]
+    },
+    {
+      "id": "property",
+      "color": 2,
+      "label": "רכוש",
+      "desc": "גניבות, התפרצויות, רכב, נזק לרכוש",
+      "groups": [
+        "700"
+      ]
+    },
+    {
+      "id": "violence",
+      "color": 3,
+      "label": "אלימות",
+      "desc": "תקיפה, איומים, חבלה, קטטות ועבירות מין",
+      "groups": [
+        "400",
+        "500"
+      ],
+      "types": [
+        "206",
+        "203",
+        "202"
+      ]
+    },
+    {
+      "id": "life",
+      "color": 4,
+      "label": "חיים וחירות",
+      "desc": "רצח, ניסיון לרצח, חטיפה",
+      "groups": [
+        "300"
+      ],
+      "types": [
+        "406"
+      ]
+    },
+    {
+      "id": "order",
+      "color": 5,
+      "label": "סדר ציבורי",
+      "desc": "הפרת סדר, הסגת גבול, התקהלות, תקיפת שוטר",
+      "groups": [
+        "200"
+      ]
+    },
+    {
+      "id": "enforce",
+      "color": 6,
+      "label": "אכיפה יזומה",
+      "desc": "סמים, תנועה, רישוי, שהייה בלתי חוקית",
+      "groups": [
+        "600",
+        "10000",
+        "1100",
+        "1000"
+      ],
+      "types": [
+        "208",
+        "220",
+        "223"
+      ]
+    },
+    {
+      "id": "fraud",
+      "color": 7,
+      "label": "מרמה וכלכלה",
+      "desc": "מרמה, זיוף, עבירות כלכליות ומחשב",
+      "groups": [
+        "800",
+        "900"
+      ],
+      "types": [
+        "729"
+      ]
+    }
+  ],
+  "police_groups": [
+    {
+      "code": "200",
+      "label": "עבירות סדר ציבורי"
+    },
+    {
+      "code": "700",
+      "label": "עבירות כלפי הרכוש"
+    },
+    {
+      "code": "400",
+      "label": "עבירות נגד גוף"
+    },
+    {
+      "code": "600",
+      "label": "עבירות כלפי המוסר"
+    },
+    {
+      "code": "800",
+      "label": "עבירות מרמה"
+    },
+    {
+      "code": "100",
+      "label": "עבירות בטחון"
+    },
+    {
+      "code": "500",
+      "label": "עבירות מין"
+    },
+    {
+      "code": "900",
+      "label": "עבירות כלכליות"
+    },
+    {
+      "code": "10000",
+      "label": "עבירות תנועה"
+    },
+    {
+      "code": "1100",
+      "label": "עבירות רשוי"
+    },
+    {
+      "code": "300",
+      "label": "עבירות נגד אדם"
+    },
+    {
+      "code": "1000",
+      "label": "עבירות מנהליות"
+    },
+    {
+      "code": "1200",
+      "label": "שאר עבירות"
+    }
+  ],
+  "police_groups_about": "The police offence groups as they appear in the data, kept for documentation (docs/classes.md); the dashboard does not use them as a second classification."
+}

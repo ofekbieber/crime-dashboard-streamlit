@@ -1,0 +1,115 @@
+"""Measures and the values the charts draw, against independent computations."""
+import json
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+import pytest
+from scipy.stats import chi2
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from crimeviz import metrics as Mx  # noqa: E402
+from crimeviz.charts import q1 as C1, q2 as C2  # noqa: E402
+
+q1 = pd.read_csv(os.path.join(ROOT, "data", "processed", "q1_authorities.csv"))
+q2 = pd.read_csv(os.path.join(ROOT, "data", "processed", "q2_authorities.csv"))
+CL = json.load(open(os.path.join(ROOT, "data", "processed", "q2_clusters.json"), encoding="utf-8"))
+CATS = [c["id"] for c in json.load(open(os.path.join(ROOT, "config", "categories.json"), encoding="utf-8"))["categories"]]
+LAB = {c: c for c in CATS} | {"other": "other"}
+
+
+@pytest.mark.parametrize("n", [0, 1, 5, 20, 100, 1000])
+def test_poisson_interval_close_to_exact(n):
+    lo, hi = Mx.poisson_ci(n)
+    elo = 0 if n == 0 else chi2.ppf(0.025, 2 * n) / 2
+    ehi = chi2.ppf(0.975, 2 * n + 2) / 2
+    assert abs(lo - elo) <= 0.03 * max(elo, 1) and abs(hi - ehi) <= 0.03 * ehi
+
+
+def test_weighted_rate_is_not_mean_of_rates():
+    df = pd.DataFrame({"offences": [10, 1000], "population": [100, 100000]})
+    assert Mx.weighted_rate(df, "offences") == pytest.approx(1010 / 100100 * 1000)
+
+
+def test_level_rates_and_sankey_conserve():
+    Y = q1[q1["year"] == 2024]
+    lv = Mx.level_rates(Y, "safety", CATS)
+    S = Y.dropna(subset=["safety"])
+    assert sum(l["n"] for l in lv) == len(S) == 18
+    for l in lv:
+        g = S[S["name"].isin(l["cities"])]
+        assert l["rate_total"] == pytest.approx(g["offences"].sum() / g["population"].sum() * 1000)
+        assert sum(l["rate_" + c] for c in CATS + ["other"]) == pytest.approx(l["rate_total"])
+    links = Mx.sankey_flows(lv, CATS)
+    for l in lv:
+        assert sum(k["value"] for k in links if k["source"] == l["level"]) == pytest.approx(l["rate_total"])
+    fig = C1.sankey(lv, links, CATS, LAB, "x")
+    assert fig["data"][0]["link"]["value"] == [k["value"] for k in links]
+    # the weighted rates of the check made on 7.12 (2024, safety): low 49.5, middle 33.8, high 45.4
+    assert [round(l["rate_total"], 1) for l in lv] == [49.5, 33.8, 45.4]
+
+
+def test_ses_composition_adds_up_and_weights_by_population():
+    comp = Mx.ses_composition(q1[q1["year"] == 2024], CATS)
+    shares = comp[[f"share_{c}" for c in CATS + ["other"]]].sum(axis=1)
+    assert np.allclose(shares, 100)
+    for _, r in comp.iterrows():
+        g = q1[(q1["year"] == 2024) & (q1["ses"] == r["ses"])]
+        assert r["rate"] == pytest.approx(g["offences"].sum() / g["population"].sum() * 1000) and r["n"] == len(g)
+    fig = C1.ses_composition(comp, CATS, LAB)
+    bars = [t for t in fig["data"] if t["type"] == "bar"]
+    assert np.allclose(np.sum([b["y"] for b in bars], axis=0), 100)
+
+
+def test_box_stats_match_numpy():
+    v = q1[q1["year"] == 2024]["rate"].values
+    b = Mx.box_stats(v)
+    assert b["median"] == pytest.approx(np.median(v)) and b["q1"] == pytest.approx(np.percentile(v, 25))
+
+
+def test_violins_include_zero_rates_and_respect_focus():
+    R = q2[q2["density_group"].notna()].copy()
+    R["count"], R["rate"] = R["n_life"], Mx.q2_rate(R, "life")
+    fig = C2.violins(R, "life")
+    assert sum(len(t["y"]) for t in fig["data"]) == len(R) == 233
+    assert sum(1 for t in fig["data"] for y in t["y"] if y == 0) == int((R["count"] == 0).sum()) > 0
+    lim = Mx.focus_limit(R["rate"])
+    assert sum(len(t["y"]) for t in C2.violins(R, "life", lim)["data"]) == int((R["rate"] <= lim).sum())
+
+
+def test_map_quartiles_and_clusters_cover_every_authority():
+    M = q2.copy()
+    M["rate"] = Mx.q2_rate(M)
+    M["q"] = Mx.quartiles(M["rate"])
+    fig = C2.map_figure(M, "quartile")
+    assert sum(len(t["lat"]) for t in fig["data"]) == 257
+    assert sorted(len(t["lat"]) for t in fig["data"]) == sorted(M["q"].value_counts().tolist())
+    lab = CL["crime"]["by_k"]["3"]["labels"]
+    M["cluster"] = M["key"].map(lab)
+    fig = C2.map_figure(M[M["cluster"].notna()], "cluster", outliers=set(CL["crime"]["by_k"]["3"]["far"]))
+    pts = [t for t in fig["data"] if t["name"].startswith("אשכול")]
+    assert sum(len(t["lat"]) for t in pts) == len(lab)
+
+
+def test_crosstab_rows_are_percent_and_heatmap_shows_them():
+    ct = Mx.crosstab(CL["crime"]["by_k"]["3"]["labels"], CL["socio"]["by_k"]["3"]["labels"])
+    assert np.allclose(ct["row_pct"].sum(axis=1), 100)
+    assert ct["counts"].values.sum() == ct["n"]
+    assert 0.3 < ct["cramers_v"] < 0.5          # 0.40 in the check of 7.12
+    fig = C2.crosstab_heatmap(ct)
+    assert np.allclose(np.array(fig["data"][0]["z"]).sum(axis=1), 100, atol=0.2)
+
+
+def test_cluster_profiles_sizes_and_outliers():
+    info = CL["crime"]["by_k"]["4"]
+    prof, _ = Mx.cluster_profiles(q2, info["labels"], CATS, LAB, info)
+    assert sorted(prof["n"].tolist(), reverse=True) == sorted(info["sizes"], reverse=True)
+    tiny = prof[prof["tiny"]]
+    assert len(tiny) == 1 and tiny["members"].iloc[0] == ["אשכול"]
+
+
+def test_pca_axis_words():
+    words = Mx.pca_axis_words(CL["crime"]["pca_loadings"], CL["crime"]["features"], LAB, 0)
+    assert isinstance(words, str) and words
