@@ -59,7 +59,8 @@ PLOTLY_CONFIG = {"displaylogo": False, "responsive": True, "modeBarButtonsToRemo
 
 
 def chart(fig, key=None):
-    st.plotly_chart(fig, config=PLOTLY_CONFIG, key=key, **_stretch_kwargs(st.plotly_chart))
+    # theme=None: the figure keeps the project's own colours and fonts instead of Streamlit's chart theme
+    st.plotly_chart(fig, config=PLOTLY_CONFIG, key=key, theme=None, **_stretch_kwargs(st.plotly_chart))
 
 
 def table(df, key=None, height=None, column_config=None):
