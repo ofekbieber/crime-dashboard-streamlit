@@ -130,9 +130,34 @@ def test_map_quartiles_and_clusters_cover_every_authority():
     assert sorted(len(t["lat"]) for t in fig["data"]) == sorted(M["q"].value_counts().tolist())
     lab = CL["crime"]["by_k"]["3"]["labels"]
     M["cluster"] = M["key"].map(lab)
-    fig = C2.map_figure(M[M["cluster"].notna()], "cluster", outliers=set(CL["crime"]["by_k"]["3"]["far"]))
+    fig = C2.map_figure(M[M["cluster"].notna()], "cluster")
     pts = [t for t in fig["data"] if t["name"].startswith("אשכול")]
     assert sum(len(t["lat"]) for t in pts) == len(lab)
+    # 8.12: flagged authorities have no ring of their own; each is drawn once, inside its cluster
+    assert len(pts) == len(fig["data"]) and all("חריגה" not in t["name"] for t in fig["data"])
+    for k in CL["crime"]["by_k"]["3"]["far"]:
+        assert sum(M.loc[M["key"] == k, "name"].iloc[0] in [c[0] for c in t["customdata"]] for t in pts) == 1
+
+
+def test_outlier_explanation_and_sensitivity_leave_clusters_alone():
+    for kk in ("3", "4"):
+        info = CL["crime"]["by_k"][kk]
+        flagged = set(info["tiny"]) | set(info["far"])
+        w = info["without_flagged"]
+        assert sorted(w["removed"]) == sorted(flagged) and w["of"] == len(info["labels"]) - len(flagged)
+        assert 0 <= w["ari"] <= 1 and len(w["moved"]) < w["of"] and not set(w["moved"]) & flagged
+        profs = Mx.outlier_profiles(q2, info["labels"], flagged, CATS, info)
+        assert {o["key"] for o in profs} == flagged
+        for o in profs:
+            assert o["cluster"] == info["labels"][o["key"]] and o["records"] > 0
+            assert all(0 <= v <= 100 and 0 <= m <= 100 for _, v, m in o["top"])
+    # K=4: אשכול is alone in its cluster, so it is compared with all the other authorities
+    profs = {o["name"]: o for o in Mx.outlier_profiles(q2, CL["crime"]["by_k"]["4"]["labels"], set(CL["crime"]["by_k"]["4"]["tiny"]), CATS, CL["crime"]["by_k"]["4"])}
+    assert all(o["alone"] for o in profs.values())
+    # the quarterly counts behind the timing sentence add up to the authority's classified records
+    fq = json.load(open(os.path.join(ROOT, "data", "processed", "q2_meta.json")))["flagged_quarters"]
+    for k, o in {o["key"]: o for o in Mx.outlier_profiles(q2, CL["crime"]["by_k"]["3"]["labels"], set(CL["crime"]["by_k"]["3"]["far"]), CATS, CL["crime"]["by_k"]["3"])}.items():
+        assert sum(sum(fq[k]["counts"].get(c, [])) for c in CATS) == o["records"] and len(fq[k]["periods"]) == 12
 
 
 def test_crosstab_rows_are_percent_and_heatmap_shows_them():

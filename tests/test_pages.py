@@ -44,7 +44,7 @@ CASES = [
     ("q2_spatial.py", {"q2_k": 6, "q2_mode": "אשכולות הרכב הפשיעה", "q2_minpop": 20000}, 4),
     ("q3_temporal.py", None, 16),   # 4 small matrices + 4 quarter panels + bubbles + 7 trend panels
     ("q3_temporal.py", {"q3_years": [2022, 2023, 2024], "q3_view": "כל הזוגות", "q3_hl": 2023, "q3_level": "אופי עבירה", "q3_cats": ["security"]}, 13),
-    ("q3_temporal.py", {"q3_cats": ["property", "violence"], "q3_pa": 2, "q3_pb": 6}, 16),
+    ("q3_temporal.py", {"q3_cats": ["property", "violence"], "q3_pq": 3, "q3_py1": 2022, "q3_py2": 2025}, 16),
 ]
 
 

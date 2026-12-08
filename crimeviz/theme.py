@@ -14,6 +14,8 @@ Colour roles
   HEAT       magnitude in a heatmap: light cream to dark wine (lightness keeps the order)
   SEQ        magnitude, one blue hue (kept for reference)
   DIVERGING  below / above an even point (similarity, change) — two hues around a grey middle
+  UP / DOWN  higher / lower than usual in question 3 (quarter panels, trend cards), as in the original artifact
+             (warm = up, cool = down); validated as a pair
   CLUSTER    cluster numbers — categorical, never reused for offence characters
   MAP_*      the map background drawn from data/reference/basemap_israel.geojson
 Every categorical palette was checked with the dataviz palette validator (lightness band, chroma, colour-blind
@@ -25,6 +27,7 @@ FONT_DISPLAY = "'Frank Ruhl Libre', 'David Libre', 'Times New Roman', serif"
 INK, INK2, INK3 = "#101a26", "#4a5563", "#656f7c"
 LINE, AXIS, WASH, BG, SURFACE = "#dfe3e8", "#b9c0c9", "#eef1f5", "#f3f5f7", "#fcfcfd"
 MUTED = "#b4bbc6"
+UP, DOWN = "#d1495b", "#1f5fae"   # above / below the usual (quarter panels, trends): red of LEVEL, dark blue of SEQ
 EVENT = "#5b45c6"
 
 CATEGORY = {"security": "#2a78d6", "property": "#eb6834", "violence": "#1baf7a", "life": "#eda100",
@@ -136,6 +139,16 @@ h1, h2, h3 {{ font-family: {FONT_DISPLAY}; color: {INK}; letter-spacing: 0; }}
 .cv-question {{ color: {INK2}; font-size: 1.05rem; margin: .1rem 0 .6rem; }}
 .cv-finding {{ background: {SURFACE}; border-inline-start: 4px solid {EVENT}; padding: .6rem .9rem; border-radius: 6px; margin: .3rem 0 .8rem; }}
 .cv-unit {{ color: {INK3}; font-size: .85rem; margin: -.2rem 0 .4rem; }}
+.cv-qp-head {{ display: flex; align-items: baseline; gap: .5rem; margin: -.2rem 0 -.6rem; }}
+.cv-qp-head b {{ font-size: 1rem; color: {INK}; }}
+.cv-qp-head span {{ font-size: .78rem; color: {INK3}; }}
+.cv-dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline-end: .35rem; vertical-align: middle; }}
+.cv-dot.small {{ width: 7px; height: 7px; opacity: .7; }}
+.cv-bar {{ display: inline-block; width: 14px; height: 6px; border-radius: 2px; margin-inline-end: .2rem; vertical-align: middle; }}
+.cv-tm-head {{ display: flex; align-items: baseline; gap: .5rem; font-size: .9rem; }}
+.cv-tm-head b {{ flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: {INK}; }}
+.cv-tm-num {{ font-weight: 700; font-size: .95rem; }}
+.cv-tm-sub {{ font-size: .76rem; color: {INK3}; margin-bottom: -.7rem; }}
 .cv-note {{ color: {INK2}; font-size: .88rem; background: {WASH}; border-radius: 6px; padding: .45rem .75rem; margin: .3rem 0 .6rem; }}
 .cv-card {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 10px; padding: .8rem 1rem; height: 100%; }}
 .cv-card h4 {{ margin: 0 0 .3rem; font-size: 1rem; }}

@@ -54,9 +54,11 @@ def tile_layers():
 GROUP_COLORS = {"low": "#0068c9", "mid": "#83c9ff", "high": "#ff2b2b"}   # part 2's colours for the density groups
 
 
-def map_figure(df, color_by, k=None, highlight=(), outliers=(), hidden_groups=(), labels=None, basemap=None):
+def map_figure(df, color_by, k=None, highlight=(), hidden_groups=(), labels=None, basemap=None):
     """Authorities on the map. color_by 'quartile' (column q, 0-3) or 'cluster' (column cluster). Size grows with
-    the square root of the population. highlight: names found by the search; outliers: keys flagged as unusual."""
+    the square root of the population. highlight: names found by the search. Flagged (unusual) authorities are drawn
+    like every other member of their cluster (8.12, at the user's request: the ring drew too much attention); the page
+    explains them in words, and the search, the hover text and the table still find them."""
     traces = []
     size = lambda pop: (6 + 26 * np.sqrt(np.sqrt(pop) / np.sqrt(df["population"].max()))).round(1).tolist()
 
@@ -68,7 +70,7 @@ def map_figure(df, color_by, k=None, highlight=(), outliers=(), hidden_groups=()
                  for (_, r), (lo, hi), k_ in zip(g.iterrows(), ci, kk)],
                 "<b>%{customdata[0]}</b> (%{customdata[1]})<br>שיעור כולל: %{customdata[3]:.1f} לכל 1,000 בשנה (טווח 95%: %{customdata[5]:.1f}–%{customdata[6]:.1f})"
                 "<br>%{customdata[4]:,} רשומות 2022–2024 · %{customdata[2]} תושבים<br>צפיפות: %{customdata[7]}%{customdata[8]}<extra></extra>")
-    # halo under highlighted / unusual authorities (scattermap has no marker outline)
+    # halo under the authorities found by the search (scattermap has no marker outline)
     hl = df[df["name"].isin(highlight)]
     if len(hl):
         traces.append({"type": "scattermap", "lat": hl["lat"].tolist(), "lon": hl["lon"].tolist(), "mode": "markers", "name": "תוצאות החיפוש",
@@ -82,10 +84,6 @@ def map_figure(df, color_by, k=None, highlight=(), outliers=(), hidden_groups=()
                            "marker": {"size": size(g["population"]), "color": T.QUARTILE[q], "opacity": 0.88}, "customdata": cd, "hovertemplate": ht,
                            "visible": "legendonly" if f"q{q}" in hidden_groups else True})
     else:
-        out = df[df["key"].isin(outliers)]
-        if len(out):
-            traces.append({"type": "scattermap", "lat": out["lat"].tolist(), "lon": out["lon"].tolist(), "mode": "markers", "name": "רשות חריגה (טבעת)",
-                           "marker": {"size": [s + 8 for s in size(out["population"])], "color": T.OUTLIER, "opacity": 0.85}, "hoverinfo": "skip"})
         for c in sorted(df["cluster"].dropna().unique()):
             g = df[df["cluster"] == c]
             cd, ht = hover(g)

@@ -70,62 +70,147 @@ def full_matrix(pp, A):
              "hovertemplate": "%{y} מול %{x}: %{z:.0f}%<extra></extra>"}
     lay = T.base_layout(620, xaxis=T.axis(None, showgrid=False, tickangle=-45, tickfont={"size": 10}),
                         yaxis=T.axis(None, showgrid=False, autorange="reversed", tickfont={"size": 10}))
+    # thin lines between the quarter blocks, so the same-quarter squares along the diagonal stand out
+    n = len(order)
+    cuts = [i for i in range(1, n) if pp[order[i]]["q"] != pp[order[i - 1]]["q"]]
+    lay["shapes"] = [{"type": "line", "xref": "x", "yref": "y", "x0": c - 0.5, "x1": c - 0.5, "y0": -0.5, "y1": n - 0.5, "line": {"color": T.INK, "width": 1.2}} for c in cuts] + \
+                    [{"type": "line", "xref": "x", "yref": "y", "y0": c - 0.5, "y1": c - 0.5, "x0": -0.5, "x1": n - 0.5, "line": {"color": T.INK, "width": 1.2}} for c in cuts]
     return {"data": [trace], "layout": lay}
 
 
+LIMITS = (1.15, 1.25, 1.5, 2.0)
+
+
 def quarter_range(prof):
-    """One x range for the four quarter panels, so that they compare: 90th percentile of the ratios, 1.15 to 2."""
+    """One x range for the four quarter panels, so that they compare, chosen as in the original artifact
+    (50_section_quarterly.js): the first of 1.15 / 1.25 / 1.5 / 2 that covers 90% of the values, else 2.
+    Values beyond it are drawn as an arrow at the edge. Returns (1/limit, limit)."""
     from ..q3_metrics import signature
-    allr = [abs(math.log(v["ratio"])) for q in (1, 2, 3, 4) for r in signature(prof, q) for v in r["vals"]]
-    lim = max(1.15, min(2.0, math.exp(sorted(allr)[int(0.9 * (len(allr) - 1))]) * 1.1)) if allr else 1.25
+    devs = sorted(abs(math.log(v["ratio"])) for q in (1, 2, 3, 4) for r in signature(prof, q) for v in r["vals"])
+    if not devs:
+        return 1 / 1.25, 1.25
+    pos = 0.9 * (len(devs) - 1)
+    q90 = devs[int(pos)] + (devs[min(int(pos) + 1, len(devs) - 1)] - devs[int(pos)]) * (pos - int(pos))
+    lim = next((L for L in LIMITS if math.log(L) >= q90), 2.0)
     return 1 / lim, lim
 
 
-def quarter_panel(F, prof, years, b, lo, hi, highlight="flags", provisional=()):
-    """One quarter: per offence character, one dot per year = its share of the quarter's records relative to its usual
-    share that year; the bar = the median over the years (dark when every year is on the same side). One figure per
-    quarter, in four Streamlit columns (see block_matrix); the legend is drawn once by the page."""
+def _rgba(hex_, a):
+    h = hex_.lstrip("#")
+    return f"rgba({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)},{a})"
+
+
+def quarter_panel(F, prof, years, b, lo, hi, highlight="flags", provisional=(), strip_px=170):
+    """One quarter, drawn as in the original artifact (C.quarterPanels): a row per offence character; in each row a
+    zero line at "usual", a grey line from the lowest to the highest year, and a bar from "usual" to the median of the
+    years, red above and blue below (solid when every year is on the same side, faint otherwise). One dot per year:
+    the years being highlighted in their year colour with a short label above, the rest small and grey. Flags (in the
+    "unusual and breaks" view): unusual = dark ring, pattern break = ring with a gap; a provisional quarter is hollow;
+    a value beyond the axis is an arrow at the edge. The bold row labels are the consistent rows.
+    One figure per quarter, inside a card drawn by the page; the legend is drawn once by the page."""
     from ..q3_metrics import signature
     qq = QUARTERS[b]
-    cats = [e.label for e in prof["ents"]]
-    data = []
-    lay = T.base_layout(470, margin={"l": 8, "r": 8, "t": 34, "b": 40}, showlegend=False,
-                        xaxis=_ratio_axis(None, lo, hi, tickfont={"size": 10, "color": T.INK2}),
-                        yaxis=T.axis(None, autorange="reversed", showgrid=True, gridcolor=T.WASH, categoryorder="array", categoryarray=cats,
-                                     side="right", tickfont={"size": 11, "color": T.INK}))
-    lay["annotations"] = [{"xref": "paper", "yref": "paper", "x": 0.5, "y": 1.02, "yanchor": "bottom", "showarrow": False,
-                           "text": f"<b>{qq['label']}</b> · {qq['months']}", "font": {"size": 12, "color": T.INK}}]
     rows = signature(prof, qq["q"])
-    med_x, med_y, med_c = [], [], []
+    labels = [r["e"].label for r in rows]
+    row = {lab: i for i, lab in enumerate(labels)}
+    L0, L1 = math.log10(lo), math.log10(hi)
+    pad = (L1 - L0) * 0.08
+    to_px = lambda r: (math.log10(min(max(r, lo), hi)) - L0) / (L1 - L0) * strip_px
+    strong = {r["e"].label: F["rows"][(qq["q"], r["e"].id)]["consistent"] for r in rows}
+    ticktext = [(f"<b>{lab}</b>" if strong[lab] else f'<span style="color:{T.INK2}">{lab}</span>') for lab in labels]
+    lay = T.base_layout(36 * len(rows) + 34, margin={"l": 16, "r": 4, "t": 28, "b": 6}, showlegend=False,
+                        xaxis=T.axis(None, type="log", range=[L0 - pad, L1 + pad], side="top", showgrid=False, zeroline=False, showline=False,
+                                     tickvals=[lo, 1, hi], ticktext=[change_text(lo), "רגיל", change_text(hi)], ticks="",
+                                     tickfont={"size": 10.5, "color": T.INK3}, fixedrange=True),
+                        yaxis=T.axis(None, type="linear", autorange=False, range=[len(rows) - 0.45, -0.75], showgrid=False, zeroline=False, showline=False,
+                                     tickvals=list(range(len(rows))), ticktext=ticktext, side="right", ticks="", tickfont={"size": 12, "color": T.INK},
+                                     fixedrange=True))
+    data = []
+    # grey range line per row (lowest to highest year)
+    xs, ys = [], []
+    for r in rows:
+        v = [min(max(x["ratio"], lo), hi) for x in r["vals"]]
+        xs += [min(v), max(v), None]
+        ys += [row[r["e"].label], row[r["e"].label], None]
+    data.append({"type": "scatter", "mode": "lines", "x": xs, "y": ys, "line": {"color": T.AXIS, "width": 2}, "hoverinfo": "skip"})
+    # median bars: from usual to the median, four classes (up / down x solid / faint)
+    for up in (True, False):
+        for solid in (True, False):
+            xs, ys, tips = [], [], []
+            for r in rows:
+                fr = F["rows"][(qq["q"], r["e"].id)]
+                if (fr["med"] >= 1) != up or bool(fr["consistent"]) != solid:
+                    continue
+                m = min(max(fr["med"], lo), hi)
+                tip = T.rtl(f"{r['e'].label}, {qq['label']}: חציון השנים {change_text(fr['med'])}") + ("<br>" + T.rtl("דפוס קבוע: כל השנים באותו צד") if solid else "")
+                xs += [1, m, None]; ys += [row[r["e"].label], row[r["e"].label], None]; tips += [tip, tip, None]
+            if xs:
+                data.append({"type": "scatter", "mode": "lines", "x": xs, "y": ys, "customdata": tips, "hovertemplate": "%{customdata}<extra></extra>",
+                             "line": {"color": _rgba(T.UP if up else T.DOWN, 1 if solid else 0.35), "width": 6}})
+    # dots: grey years first, highlighted years on top
+    groups = {"muted": [], "show": []}
+    labels_at = {lab: [] for lab in labels}
     for r in rows:
         fr = F["rows"][(qq["q"], r["e"].id)]
-        med_x.append(min(max(fr["med"], lo), hi)); med_y.append(r["e"].label); med_c.append(T.INK if fr["consistent"] else T.MUTED)
-    data.append({"type": "scatter", "mode": "markers", "x": med_x, "y": med_y, "name": "חציון השנים (כהה: דפוס קבוע)",
-                 "marker": {"symbol": "line-ns-open", "size": 18, "color": med_c, "line": {"width": 3, "color": med_c}},
-                 "hovertemplate": "%{y}: חציון %{x:.2f}<extra></extra>"})
-    for y in years:
-        xs, ys, txt, sym, col, size, tips = [], [], [], [], [], [], []
-        for r in rows:
-            fr = F["rows"][(qq["q"], r["e"].id)]
-            v = next((v for v in r["vals"] if v["year"] == y), None)
-            if v is None:
+        for v in r["vals"]:
+            y = v["year"]
+            if y not in years:
                 continue
             fy = fr["years"][y]
-            flag = "חריג" if fy["unusual"] else ("שבירה" if fy["brk"] else "")
+            flag = "unusual" if fy["unusual"] else ("break" if fy["brk"] else None)
             show = bool(flag) if highlight == "flags" else (y == highlight)
-            xs.append(min(max(v["ratio"], lo), hi)); ys.append(r["e"].label)
-            txt.append(f"'{str(y)[2:]}" if show else "")
+            if highlight != "flags" and not show:
+                flag = None
             prov = v["i"] in provisional
-            sym.append(("diamond" if fy["unusual"] else "square" if fy["brk"] else "circle") + ("-open" if prov else ""))
-            col.append(T.year_color(y, years) if show else T.MUTED)
-            size.append(11 if show else 7)
-            tips.append(f"{r['e'].label}, {qq['label']} {y}: {change_text(v['ratio'])} מהרגיל של השנה" + (f" · {flag}" if flag else "") + (" · ארעי" if prov else ""))
-        if xs:
-            data.append({"type": "scatter", "mode": "markers+text", "x": xs, "y": ys, "text": txt,
-                         "textposition": "top center", "textfont": {"size": 10, "color": T.INK2}, "name": str(y),
-                         "marker": {"symbol": sym, "size": size, "color": col, "line": {"color": col, "width": 1.5}},
-                         "customdata": tips, "hovertemplate": "%{customdata}<extra></extra>"})
-    lay["shapes"] = [{"type": "line", "xref": "x", "yref": "paper", "x0": 1, "x1": 1, "y0": 0, "y1": 1, "line": {"color": T.AXIS, "width": 1}}]
+            off = 1 if v["ratio"] > hi else (-1 if v["ratio"] < lo else 0)
+            word = {"unusual": " · חריג", "break": " · שבירת דפוס"}.get(fy["unusual"] and "unusual" or (fy["brk"] and "break") or "", "")
+            tip = T.rtl(f"{r['e'].label}, {qq['label']} {y}: {change_text(v['ratio'])} מהרגיל של השנה" + word + (" · ארעי" if prov else "") + (" · מחוץ לציר" if off else ""))
+            groups["show" if show else "muted"].append({"x": hi if off > 0 else (lo if off < 0 else v["ratio"]), "y": row[r["e"].label], "year": y,
+                                                         "flag": flag, "prov": prov, "off": off, "tip": tip})
+            if show:
+                labels_at[r["e"].label].append((to_px(v["ratio"]), f"'{str(y)[2:]}", v["ratio"]))
+    for kind in ("muted", "show"):
+        g = groups[kind]
+        if not g:
+            continue
+        if kind == "show":
+            # a ring with a gap for a pattern break: a thin dark circle a little larger than the dot, drawn under it
+            br = [d for d in g if d["flag"] == "break" and not d["off"]]
+            if br:
+                data.append({"type": "scatter", "mode": "markers", "x": [d["x"] for d in br], "y": [d["y"] for d in br], "hoverinfo": "skip",
+                             "marker": {"symbol": "circle-open", "size": 15, "color": T.INK, "line": {"width": 1.3, "color": T.INK}}})
+        sym, size, fill, line_c, line_w = [], [], [], [], []
+        for d in g:
+            c = T.MUTED if kind == "muted" else T.year_color(d["year"], years)
+            base = "triangle-right" if d["off"] > 0 else ("triangle-left" if d["off"] < 0 else "circle")
+            sym.append(base)
+            size.append((11 if d["off"] else 6) if kind == "muted" else (14 if d["off"] else 10))
+            fill.append(T.SURFACE if d["prov"] else (_rgba(c, 0.6) if kind == "muted" else c))
+            if d["flag"] == "unusual":
+                line_c.append(T.INK); line_w.append(1.8)
+            elif d["flag"] == "break":
+                line_c.append(T.SURFACE); line_w.append(1.5)
+            else:
+                line_c.append(c if d["prov"] else T.SURFACE); line_w.append(1.6 if d["prov"] else (0.5 if kind == "muted" else 1))
+        data.append({"type": "scatter", "mode": "markers", "x": [d["x"] for d in g], "y": [d["y"] for d in g], "customdata": [d["tip"] for d in g],
+                     "hovertemplate": "%{customdata}<extra></extra>",
+                     "marker": {"symbol": sym, "size": size, "color": fill, "line": {"color": line_c, "width": line_w}, "opacity": 1}})
+    # year labels above the highlighted dots; labels closer than 16 px are merged into one
+    tx, ty, tt = [], [], []
+    for lab, items in labels_at.items():
+        merged = []
+        for px, t, ratio in sorted(items):
+            if merged and px - merged[-1]["x1"] < 16:
+                merged[-1]["t"] += " " + t; merged[-1]["x1"] = px; merged[-1]["r1"] = ratio
+            else:
+                merged.append({"x0": px, "x1": px, "t": t, "r0": ratio, "r1": ratio})
+        for m in merged:
+            mid = math.sqrt(min(max(m["r0"], lo), hi) * min(max(m["r1"], lo), hi))
+            tx.append(min(max(mid, lo * 1.04), hi / 1.04)); ty.append(row[lab] - 0.42); tt.append(m["t"])
+    if tx:
+        data.append({"type": "scatter", "mode": "text", "x": tx, "y": ty, "text": tt, "textposition": "middle center", "hoverinfo": "skip",
+                     "textfont": {"size": 10, "color": T.INK2}})
+    lay["shapes"] = [{"type": "line", "xref": "x", "yref": "paper", "x0": 1, "x1": 1, "y0": 0, "y1": 1, "line": {"color": T.AXIS, "width": 1.5}, "layer": "below"}]
     return {"data": data, "layout": lay}
 
 
@@ -203,22 +288,60 @@ def place_labels(points, lo_x, hi_x, lo_y, hi_y, width=950, height=470, char_px=
     return out
 
 
-def trend_panel(label, periods, index_values, fit_index, banned, counts, fit_counts, color=None):
-    """One offence type over the quarters: cases as an index (100 = its average) and the dashed trend line.
-    Hollow points: quarters left out of the trend (events, provisional). The line takes the colour of the type's
-    offence character (theme.CATEGORY), as in the rest of the dashboard."""
+def trend_panel(label, periods, index_values, fit_index, banned, counts, fit_counts, color=None, events=None):
+    """One offence type over the quarters, drawn as in the original artifact (C.lineChart in a trend card): cases as an
+    index (100 = its average over the complete quarters, a solid reference line), the dashed trend line, y from zero
+    so that rises and falls keep their true size, a separator and a label for every year, and a crosshair with the
+    cases and the trend value. Hollow points: quarters left out of the trend (events and the provisional quarter);
+    the event quarters also get a light band, so the jumps they explain are easy to place; the provisional quarter is
+    joined with a dashed segment. The line takes the colour of the type's offence character (theme.CATEGORY); the
+    trend line is dark grey and dashed (the original's purple is the colour of fraud in this palette).
+    events: {period index: event label}."""
     color = color or T.INK
-    x = [p["label"] for p in periods]
-    sym = ["circle-open" if p["i"] in banned else "circle" for p in periods]
-    tips = [f"{label}, {p['label']}: {counts[p['i']]:,} תיקים · קו המגמה {fit_counts[p['i']]:,.0f}" + (" · לא נכלל בחישוב המגמה" if p["i"] in banned else "") for p in periods]
+    events = events or {}
+    n = len(periods)
+    x = list(range(n))
+    hollow = [p["i"] in banned or p["provisional"] for p in periods]
+    last_firm = max(k for k, p in enumerate(periods) if not p["provisional"])
+    # each tooltip line is isolated right-to-left (theme.rtl): Plotly writes its labels left to right, and a line
+    # mixing Hebrew and numbers was reordered (browser check, 8.12 evening)
+    tips = ["<br>".join(T.rtl(t) for t in [f"<b>{label}</b> · {p['label']}", f"תיקים: {counts[p['i']]:,}", f"קו המגמה: {fit_counts[p['i']]:,.0f}"]
+                        + ([events[p["i"]]] if p["i"] in events else []) + (["רבעון ארעי"] if p["provisional"] else [])
+                        + (["לא נכלל בחישוב המגמה"] if p["i"] in banned else [])) for p in periods]
+    firm = lambda vals: [v if k <= last_firm else None for k, v in enumerate(vals)]
     data = [
-        {"type": "scatter", "mode": "lines", "x": x, "y": fit_index, "name": "קו מגמה", "line": {"color": T.INK2, "width": 1.5, "dash": "dash"}, "hoverinfo": "skip"},
-        {"type": "scatter", "mode": "lines+markers", "x": x, "y": index_values, "name": label, "line": {"color": color, "width": 2.2},
-         "marker": {"symbol": sym, "size": 6, "color": color}, "customdata": tips, "hovertemplate": "%{customdata}<extra></extra>"},
+        {"type": "scatter", "mode": "lines+markers", "x": x, "y": firm(fit_index), "name": "קו מגמה", "hoverinfo": "skip",
+         "line": {"color": T.INK2, "width": 1.5, "dash": "dash"},
+         "marker": {"size": 4, "color": [T.SURFACE if h else T.INK2 for h in hollow[:last_firm + 1]] + [T.SURFACE] * (n - last_firm - 1),
+                    "line": {"color": T.INK2, "width": 1}}},
     ]
-    lay = T.base_layout(170, showlegend=False, margin={"l": 36, "r": 8, "t": 8, "b": 28},
-                        xaxis=T.axis(None, showgrid=False, tickvals=[p["label"] for p in periods if p["q"] == 1], ticktext=[str(p["year"]) for p in periods if p["q"] == 1],
-                                     tickfont={"size": 10, "color": T.INK3}),
-                        yaxis=T.axis(None, rangemode="tozero", tickfont={"size": 10, "color": T.INK3}),
-                        shapes=[{"type": "line", "xref": "paper", "x0": 0, "x1": 1, "y0": 100, "y1": 100, "line": {"color": T.AXIS, "width": 1, "dash": "dot"}}])
+    if last_firm < n - 1:
+        data.append({"type": "scatter", "mode": "lines", "x": x[last_firm:], "y": index_values[last_firm:], "hoverinfo": "skip",
+                     "line": {"color": color, "width": 1.5, "dash": "dot"}})
+    data.append({"type": "scatter", "mode": "lines+markers", "x": x, "y": firm(index_values) if last_firm < n - 1 else index_values, "name": label,
+                 "line": {"color": color, "width": 2.2}, "hoverinfo": "skip",
+                 "marker": {"size": 6, "color": [T.SURFACE if h else color for h in hollow], "line": {"color": color, "width": 1.5}}})
+    # one invisible point per quarter carries the tooltip, provisional quarter included
+    data.append({"type": "scatter", "mode": "markers", "x": x, "y": index_values, "customdata": tips, "hovertemplate": "%{customdata}<extra></extra>",
+                 "marker": {"size": 14, "color": "rgba(0,0,0,0)"}, "showlegend": False})
+    years = []
+    for k, p in enumerate(periods):
+        if not years or years[-1][0] != p["year"]:
+            years.append([p["year"], k, k])
+        else:
+            years[-1][2] = k
+    top = max([v for v in list(index_values) + list(fit_index) if v is not None] + [100])
+    shapes = [{"type": "rect", "xref": "x", "yref": "paper", "x0": k - 0.5, "x1": k + 0.5, "y0": 0, "y1": 1, "fillcolor": _rgba(T.EVENT, 0.07),
+               "line": {"width": 0}, "layer": "below"} for k, p in enumerate(periods) if p["i"] in events]
+    shapes += [{"type": "line", "xref": "x", "yref": "paper", "x0": a - 0.5, "x1": a - 0.5, "y0": 0, "y1": 1, "line": {"color": T.LINE, "width": 1, "dash": "dot"},
+                "layer": "below"} for _, a, _ in years[1:]]
+    shapes.append({"type": "line", "xref": "paper", "x0": 0, "x1": 1, "y0": 100, "y1": 100, "line": {"color": T.AXIS, "width": 1.3}, "layer": "below"})
+    lay = T.base_layout(150, showlegend=False, margin={"l": 34, "r": 4, "t": 6, "b": 22}, hovermode="closest",
+                        xaxis=T.axis(None, showgrid=False, zeroline=False, showline=False, range=[-0.6, n - 0.4], fixedrange=True,
+                                     tickvals=[(a + b) / 2 for _, a, b in years], ticktext=[str(y) for y, _, _ in years], ticks="",
+                                     tickfont={"size": 10, "color": T.INK2}, showspikes=True, spikemode="across", spikesnap="data",
+                                     spikecolor=T.INK3, spikethickness=1, spikedash="solid"),
+                        yaxis=T.axis(None, range=[0, top * 1.08], showgrid=True, gridcolor=T.WASH, zeroline=False, showline=False, nticks=4,
+                                     tickfont={"size": 9.5, "color": T.INK3}, fixedrange=True),
+                        shapes=shapes)
     return {"data": data, "layout": lay}

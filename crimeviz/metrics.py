@@ -174,6 +174,32 @@ def cluster_shares(df, cats):
     return c.div(c.sum(axis=1).replace(0, np.nan), axis=0) * 100
 
 
+def outlier_profiles(df, labels, flagged, cats, info):
+    """For each flagged authority (tiny cluster or far from its centre): its cluster, records, population, distance
+    score, and the offence character whose share differs most from the other members of its cluster (from all other
+    authorities when it is alone in its cluster). Shares are of the classified records, as in the clustering."""
+    d = df[df["key"].isin(labels)].copy()
+    tot = sum(d["n_" + c] for c in cats)
+    for c in cats:
+        d["s_" + c] = d["n_" + c] / tot * 100
+    d["cluster"] = d["key"].map(labels)
+    out = []
+    for k in flagged:
+        me = d[d["key"] == k]
+        if me.empty:
+            continue
+        r = me.iloc[0]
+        peers = d[(d["cluster"] == r["cluster"]) & (d["key"] != k)]
+        alone = peers.empty
+        if alone:
+            peers = d[d["key"] != k]
+        diffs = sorted(((c, float(r["s_" + c]), float(peers["s_" + c].mean())) for c in cats), key=lambda t: -abs(t[1] - t[2]))
+        out.append({"key": k, "name": r["name"], "status": r["status"], "cluster": int(r["cluster"]), "alone": alone,
+                    "tiny": k in info["tiny"], "far": k in info["far"], "z": float(info["robust_z"].get(k, float("nan"))),
+                    "records": int(tot[me.index[0]]), "population": int(r["population"]), "top": diffs[:2]})
+    return sorted(out, key=lambda o: -o["z"])
+
+
 def cluster_profiles(df, labels, cats, cat_labels, k_info):
     """One row per cluster: authorities, members when it is tiny, defining traits (characters whose mean share is
     furthest above the mean of all authorities), mean rate and density. Outliers ('tiny' or 'far') are listed."""

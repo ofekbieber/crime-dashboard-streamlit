@@ -30,6 +30,58 @@ st.caption(f"יחידת הספירה: רשומת עבירה (שורה בקובץ
 # 8.12: the violin chart of rate by density group was removed at the user's request; density stays in the table,
 # in the cluster profiles and in the map's hover text
 tab_map, tab_t = st.tabs(["א · מפה ואשכולות", "טבלה"])
+MONTHS = {"Q1": "ינואר–מרץ", "Q2": "אפריל–יוני", "Q3": "יולי–ספטמבר", "Q4": "אוקטובר–דצמבר"}
+
+
+def timing_text(fq, o):
+    """When the authority's records were made (q2_meta.flagged_quarters): one quarter holding a quarter or more of
+    them is named, with the shares of its two most unusual characters; otherwise the spread is stated."""
+    if not fq:
+        return ""
+    tot = [sum(fq["counts"].get(c, [0] * len(fq["periods"]))[i] for c in CATS) for i in range(len(fq["periods"]))]
+    i = max(range(len(tot)), key=tot.__getitem__)
+    share = tot[i] / sum(tot) * 100
+    if share < 25:
+        return f" הרשומות שלה מתפזרות על פני כל {len(tot)} הרבעונים (ברבעון העמוס ביותר {share:.0f}%), כך שההרכב החריג אינו תוצאה של רבעון אחד."
+    y, q = fq["periods"][i].split("-")
+    when = f"{MONTHS[q]} {y}" + (" (הרבעון שבו החלה המלחמה ב-7 באוקטובר)" if fq["periods"][i] == "2023-Q4" else "")
+    part = "; ".join(f"{fq['counts'][c][i] / sum(fq['counts'][c]) * 100:.0f}% מרשומות {LAB[c]}" for c, _, _ in o["top"][:2] if sum(fq["counts"].get(c, [0])) and fq["counts"][c][i] / sum(fq["counts"][c]) >= 0.25)
+    return (f" {share:.0f}% מהרשומות שלה נרשמו ברבעון אחד, {when}" + (f", ובהן {part}" if part else "") +
+            ". זה תיאור של העיתוי בלבד: הנתונים לא אומרים מה גרם לרישום.")
+
+
+def outlier_text(K, info, profs, fqs):
+    """The written explanation of the flagged authorities under the map: why each is unusual (from the data), when its
+    records were made, and how much they move the clustering of the others (pipeline/build_q2.sensitivity)."""
+    rows = []
+    for o in profs:
+        (c1, v1, m1), (c2, v2, m2) = o["top"][0], o["top"][1]
+        peers = "שאר הרשויות" if o["alone"] else f"שאר חברי אשכול {o['cluster']}"
+        why = (f"היא לבדה באשכול {o['cluster']}, כי הרכב העבירות שלה שונה מכל השאר" if o["alone"] else
+               f"היא רחוקה מאוד ממרכז אשכול {o['cluster']}: ציון מרחק {T.ltr('%.1f' % o['z'])}, כשהסף לסימון הוא 6")
+        rows.append(f"<li><b>{o['name']}</b> ({o['status']}, {o['population']:,} תושבים, {o['records']:,} רשומות מסווגות ב-2022–2024). {why}. "
+                    f"ההבדלים הגדולים ביותר: {LAB[c1]}, {v1:.0f}% מהרשומות שלה לעומת {m1:.0f}% בממוצע אצל {peers}; "
+                    f"{LAB[c2]}, {v2:.0f}% לעומת {m2:.0f}%.{timing_text(fqs.get(o['key']), o)}</li>")
+    w = info.get("without_flagged")
+    effect = ""
+    if w:
+        share = len(w["moved"]) / w["of"] * 100
+        size = "קטנה" if w["ari"] >= 0.9 else ("בינונית" if w["ari"] >= 0.7 else "גדולה")
+        rerun = (f"עם K={w['k_rerun']}, כי האשכול שהיה מורכב רק מרשויות חריגות נשאר ריק" if w["k_rerun"] != K else f"עם אותו K={K}")
+        effect = (f"<p><b>איך הן עשויות להשפיע על הניתוח:</b> K-Means מציב כל מרכז אשכול בממוצע של חבריו, ולכן רשות רחוקה מושכת אליה את מרכז האשכול שלה, "
+                  f"והרכב חריג מאוד יכול לקבל אשכול משלו ולהקטין את מספר האשכולות שנשארים לשאר הרשויות. כדי למדוד את זה, האשכולות חושבו שוב בלי הרשויות המסומנות, {rerun}: "
+                  f"{len(w['moved'])} מתוך {w['of']} הרשויות האחרות ({share:.0f}%) עברו לאשכול אחר, ומדד ראנד המתוקנן הוא {T.ltr('%.2f' % w['ari'])} "
+                  f"(1 = אותה חלוקה בדיוק). ההשפעה שלהן על החלוקה של שאר הרשויות <b>{size}</b> "
+                  "(קטנה: מדד 0.9 ומעלה; בינונית: 0.7 עד 0.9; גדולה: מתחת ל-0.7).</p>")
+    return (f'<div class="cv-note"><b>רשויות חריגות בחלוקה הנוכחית (K={K})</b>'
+            f"<ul>{''.join(rows)}</ul>"
+            "<p>ציון המרחק משווה את המרחק של הרשות ממרכז האשכול שלה למרחקים של כל הרשויות: 0 = מרחק טיפוסי, וכל יחידה היא סטייה טיפוסית אחת (לפי החציון, כך שהחריגות עצמן לא משנות את הסולם). "
+            f"אצל שאר הרשויות בחלוקה הזו הציון הגבוה ביותר הוא {T.ltr('%.1f' % max(z for kk, z in info['robust_z'].items() if kk not in set(info['far']) | set(info['tiny'])))}.</p>"
+            f"{effect}"
+            "<p>הן נשארות בנתונים, באשכולות ובכל החישובים, ומוצגות במפה כמו שאר חברי האשכול שלהן. אפשר למצוא אותן בחיפוש שמעל המפה, "
+            "בחלונית שנפתחת מעל הנקודה ובטבלה; בתרשימי המבנה בשני ממדים הן מסומנות בטבעת.</p></div>")
+
+
 no_d = A[A["density_group"].isna()]
 
 with tab_map:
@@ -49,9 +101,11 @@ with tab_map:
         cuts = Mp.groupby("q")["rate"].agg(["min", "max"])
         ui.unit("רבעונים של השיעור הכולל, מחושבים על הרשויות שבמפה: " + " · ".join(f"רבעון {q + 1}: {r['min']:.1f}–{r['max']:.1f}" for q, r in cuts.iterrows()) + ". גודל העיגול: לפי האוכלוסייה.")
     else:
-        fig = C.map_figure(Mp, "cluster", highlight=search, outliers=outl, labels=cl_names, basemap=data.basemap())
-        ui.unit("צבע = אשכול הרכב הפשיעה (ראו הטבלה למטה). טבעת כהה = רשות חריגה. לחיצה על פריט במקרא מסתירה או מציגה אותו.")
+        fig = C.map_figure(Mp, "cluster", highlight=search, labels=cl_names, basemap=data.basemap())
+        ui.unit("צבע = אשכול הרכב הפשיעה (ראו הטבלה למטה). רשויות חריגות מוצגות כמו שאר חברי האשכול שלהן; ההסבר עליהן מתחת למפה. לחיצה על פריט במקרא מסתירה או מציגה אותו.")
     ui.chart(fig, key="q2_map")
+    if not mode.startswith("רבעוני") and outl:
+        st.markdown(outlier_text(K, info, Mx.outlier_profiles(A, labels, outl, CATS, info), meta.get("flagged_quarters", {})), unsafe_allow_html=True)
     ui.note("כל רשות מוצגת כנקודה אחת: מרכז היישוב או משרדי המועצה. <b>נווה מדבר</b> מוצגת במיקום של ביר הדאג', היישוב הגדול שלה; הנקודה מייצגת את המועצה לצורך ההצגה ולא את כל שטח השיפוט. "
             f"המיקום של {len(meta['coords_corrected'])} רשויות תוקן לפי מקורות מתועדים (data/reference/coordinate_corrections.json). רקע המפה: קווי המתאר של ישראל, יהודה ושומרון ועזה והמדינות השכנות, מתוך Natural Earth (נחלת הכלל). הרקע שמור בפרויקט ואינו נטען מהאינטרנט.")
 
@@ -67,10 +121,8 @@ with tab_map:
                          "צפיפות ממוצעת": prof["density"].round(0), "חברי אשכול קטן": prof["members"].map(", ".join)})
     ui.table(tbl[["אשכול", "רשויות", "מאפיין בולט (חלק ממוצע; פי כמה מהממוצע)", "נמוך במיוחד", "שיעור ממוצע לכל 1,000", "שיעור משוקלל", "צפיפות ממוצעת", "חברי אשכול קטן"]], key="q2_prof")
     if outl:
-        ui.note("<b>רשויות חריגות</b> (נשארות בחישוב, רק מסומנות): " + "; ".join(
-            (f"{NAMES[k]} (באשכול של פחות מ-3 רשויות)" if k in info['tiny'] else
-             f"{NAMES[k]} (רחוקה מאוד ממרכז האשכול שלה, ציון מרחק {T.ltr('%.1f' % info['robust_z'][k])})") for k in sorted(outl, key=lambda k: -info["robust_z"][k])) +
-            ". אשכול: ב-2023 נרשמו בה מאות רשומות ביטחון, מרמה ועבירות נגד אדם מאירועי 7 באוקטובר.")
+        ui.note("<b>רשויות חריגות</b> בחלוקה הזו: " + ", ".join(NAMES[k] for k in sorted(outl, key=lambda k: -info["robust_z"][k])) +
+                ". הן נשארות באשכולות ובכל החישובים; ההסבר מופיע מתחת למפה כשהמפה צבועה לפי אשכולות.")
 
     # ---- PCA views
     st.markdown("#### מבנה האשכולות בשני ממדים")

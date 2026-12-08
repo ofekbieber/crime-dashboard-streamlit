@@ -64,3 +64,26 @@ def test_whole_app_navigation():
     for page in ("views/q1_socioeconomic.py", "views/q2_spatial.py", "views/q3_temporal.py", "views/about.py"):
         at.switch_page(page).run()
         assert not at.exception, (page, [e.value for e in at.exception])
+
+
+def test_q3_pair_selector_only_in_same_quarter_view_and_never_stale():
+    """8.12: the pair to explain is chosen only in the same-quarter view, among the cells drawn there. In the all-pairs
+    view there is no selector and no pair table, only the summary by kind of pair. Coming back gives the default pair,
+    and a pair whose year was taken out of the comparison is replaced, never kept."""
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=180)
+    at.run()
+    at.switch_page("views/q3_temporal.py").run()
+    sel = lambda: {w.key: w.value for w in at.selectbox if w.key in ("q3_pq", "q3_py1", "q3_py2")}
+    assert sel() == {"q3_pq": 1, "q3_py1": 2021, "q3_py2": 2025}
+    at.selectbox(key="q3_pq").set_value(2).run()
+    at.selectbox(key="q3_py1").set_value(2025).run()
+    assert sel() == {"q3_pq": 2, "q3_py1": 2025, "q3_py2": 2024}          # B cannot equal A
+    at.radio(key="q3_view").set_value("כל הזוגות").run()
+    assert sel() == {} and not at.exception
+    assert not [k for k in ("q3_pq", "q3_py1", "q3_py2") if k in at.session_state]
+    assert any("בממוצע, אותו רבעון בשנים שונות" in m.value for m in at.markdown)
+    assert not any("נספרו" in m.value and " מול " in m.value for m in at.markdown)
+    at.radio(key="q3_view").set_value("אותו רבעון").run()
+    assert sel() == {"q3_pq": 1, "q3_py1": 2021, "q3_py2": 2025}
+    at.multiselect(key="q3_years").set_value([2022, 2023, 2024, 2025]).run()
+    assert sel()["q3_py1"] == 2022 and not at.exception

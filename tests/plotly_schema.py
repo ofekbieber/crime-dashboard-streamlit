@@ -36,7 +36,8 @@ LAYOUT = {"height", "width", "margin", "paper_bgcolor", "plot_bgcolor", "font", 
           "violinmode", "showlegend", "annotations", "shapes", "map", "title", "hovermode", "dragmode", "uirevision"}
 AXIS = {"title", "gridcolor", "linecolor", "zeroline", "zerolinecolor", "tickfont", "automargin", "type", "range", "tickvals", "ticktext", "rangemode",
         "domain", "anchor", "categoryorder", "categoryarray", "ticksuffix", "showgrid", "autorange", "side", "tickangle", "showticklabels", "tickformat",
-        "matches", "dtick", "showline", "mirror", "fixedrange", "ticks"}
+        "matches", "dtick", "showline", "mirror", "fixedrange", "ticks", "showspikes", "spikemode", "spikesnap", "spikecolor",
+        "spikethickness", "spikedash", "nticks"}
 LEGEND = {"orientation", "yanchor", "y", "xanchor", "x", "font", "bgcolor", "bordercolor", "borderwidth", "traceorder", "title"}
 ANNOTATION = {"x", "y", "xref", "yref", "text", "showarrow", "xanchor", "yanchor", "font", "align", "bgcolor", "xshift", "yshift", "borderpad"}
 SHAPE = {"type", "xref", "yref", "x0", "x1", "y0", "y1", "line", "fillcolor", "layer", "opacity"}
@@ -44,7 +45,7 @@ MAP = {"style", "center", "zoom", "bearing", "pitch", "bounds", "layers"}
 MARGIN = {"l", "r", "t", "b", "pad", "autoexpand"}
 ENUMS = {
     "mode": re.compile(r"^(lines|markers|text)(\+(lines|markers|text))*$|^none$"),
-    "symbol": {"circle", "circle-open", "diamond", "diamond-open", "square", "square-open", "line-ns-open", "line-ns"},
+    "symbol": {"circle", "circle-open", "diamond", "diamond-open", "square", "square-open", "line-ns-open", "line-ns", "triangle-right", "triangle-left"},
     "boxpoints": {"all", "outliers", "suspectedoutliers", False},
     "points": {"all", "outliers", "suspectedoutliers", False},
     "spanmode": {"soft", "hard", "manual"},

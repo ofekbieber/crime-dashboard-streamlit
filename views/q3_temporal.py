@@ -79,50 +79,93 @@ with tab_a:
 
     pp = prof["pp"]
     labels_pp = [f"Q{p['q']} {p['year']}" for p in pp]
-    b1, b2 = st.columns(2)
-    default_a = labels_pp.index(f"Q1 {years[0]}")
-    default_b = labels_pp.index(f"Q1 {years[-1]}")
-    pa = b1.selectbox("זוג להסבר: רבעון א", range(len(pp)), index=default_a, format_func=lambda k: labels_pp[k], key="q3_pa")
-    pb = b2.selectbox("רבעון ב", range(len(pp)), index=default_b, format_func=lambda k: labels_pp[k], key="q3_pb")
-    ui.unit("כל משבצת משווה את הרכב העבירות בשני רבעונים: איזה חלק מהעבירות זז לאותו כיוון בשניהם. 50% = כמו הטלת מטבע; ירוק: דומים, כתום: שונים. מסגרת: הזוג שנבחר להסבר.")
+    kof = {(p["year"], p["q"]): k for k, p in enumerate(pp)}
+    vt = " · ".join(f"Q{r['q']}: ממוצע {r['obs'] * 100:.0f}%, 95% מהערבובים {r['lo'] * 100:.0f}–{r['hi'] * 100:.0f}%, p={r['p']:.3f}" for r in rec)
+    perm_note = (f"<b>מבחן פרמוטציה</b> ({M.STATS['permutations']:,} ערבובים של תוויות הרבעונים בתוך כל שנה): {vt}. \"חוזר\" = גבוה מ-95% מהערבובים, גם כשמוציאים כל שנה בנפרד. "
+                 f"{len(years)} שנים מספיקות לתיאור דפוס חוזר, לא להוכחת עונתיות.")
+    STEPS = ("1. **מדד רבעוני לכל סוג עבירה:** החלק שלו מכלל רשומות העבירה ברבעון, ביחס לחלק הרגיל שלו באותה שנה (חציון ארבעת הרבעונים, אחרי הורדת השינוי בין השנים).\n"
+             "2. **מעל, מתחת או קרוב לרגיל:** מספר תיקים משתנה במקרה בערך ב-1/√n, ולכן סטייה בתוך הטווח הזה לא נספרת.\n"
+             "3. **התאמת כיוון:** מבין הסוגים שזזו בבירור בשני הרבעונים, איזה חלק זז לאותו צד. המשקל של סוג הוא שורש מספר התיקים שלו.\n"
+             "4. **חוזר או לא:** ההתאמה הממוצעת בין אותו רבעון בכל זוגות השנים, מול ערבובים אקראיים.")
+    FORMULA = "agreement = Σ w·[same side] / Σ w   (types beyond ±1/√n in both quarters, w = √n)"
     if view == "אותו רבעון":
+        # the pair to explain is chosen only here, and always among the cells drawn: one quarter, two different years.
+        # A choice that no longer exists (a year taken out of the comparison) is dropped before the widgets are drawn;
+        # in the all-pairs view these widgets are not drawn, so Streamlit forgets them and the default comes back.
+        ys = list(years)
+        for key, opts in (("q3_pq", [1, 2, 3, 4]), ("q3_py1", ys)):
+            if key in st.session_state and st.session_state[key] not in opts:
+                del st.session_state[key]
+        b0, b1, b2 = st.columns(3)
+        pq = b0.selectbox("זוג להסבר: רבעון", [1, 2, 3, 4], format_func=lambda q: f"Q{q}", key="q3_pq")
+        y1 = b1.selectbox("שנה א", ys, index=0, key="q3_py1")
+        ys2 = [y for y in ys if y != y1]
+        if "q3_py2" in st.session_state and st.session_state["q3_py2"] not in ys2:
+            del st.session_state["q3_py2"]
+        y2 = b2.selectbox("שנה ב", ys2, index=len(ys2) - 1, key="q3_py2")
+        pa, pb = kof[(y1, pq)], kof[(y2, pq)]
+        ui.unit("כל משבצת משווה את הרכב העבירות בשני רבעונים: איזה חלק מהעבירות זז לאותו כיוון בשניהם. 50% = כמו הטלת מטבע; ירוק: דומים, כתום: שונים. מסגרת: הזוג שנבחר להסבר.")
         # one chart per quarter in four columns: side by side on a wide screen, one under another on a phone;
         # the first column is on the right (right-to-left page), so Q1 is on the right as before
         for b, col in enumerate(st.columns(4)):
             with col:
                 ui.chart(C.block_matrix(pp, A, rec[b], b, hot=(pp[pa]["i"], pp[pb]["i"])), key=f"q3_block_{b + 1}")
         ui.color_key("התאמת כיוון", T.diverging_scale(), ["0%", "25%", "50%", "75%", "100%"])
+        ui.note(perm_note)
+        with st.expander("איך מחושב הדמיון? (עם הזוג שנבחר כדוגמה)"):
+            st.markdown(STEPS)
+            st.code(FORMULA, language=None)
+            rows = M.pair_agree(prof, pa, pb)
+            STATE = {"same": "אותו כיוון", "diff": "כיוון הפוך", "skip": "לא נספר (קרוב לרגיל)"}
+            st.markdown(f"**{labels_pp[pa]} מול {labels_pp[pb]} = {A[pa][pb] * 100:.0f}%**; נספרו {sum(r['state'] != 'skip' for r in rows)} מתוך {len(rows)} סוגים. עשרת הסוגים הגדולים:")
+            ui.table([{"סוג עבירה": r["e"].label, labels_pp[pa]: C.change_text(r["ra"]), labels_pp[pb]: C.change_text(r["rb"]), "אזור הרעש": f"±{r['zone'] * 100:.0f}%",
+                       "נספר כ": STATE[r["state"]]} for r in rows[:10]], key="q3_pair")
     else:
+        # every pair: no pair is picked; the explanation describes the whole matrix by kind of pair
+        kinds = M.pair_kinds(prof, A)
+        ui.unit("כל משבצת היא זוג רבעונים: איזה חלק מהעבירות זז לאותו כיוון בשניהם. 50% = כמו הטלת מטבע; ירוק: דומים, כתום: שונים. "
+                "הסדר: לפי רבעון ואז שנה, ולכן כל ריבוע לאורך האלכסון (בין הקווים) הוא אותו רבעון בשנים השונות. מעבר עם העכבר על משבצת מציג את הזוג.")
         ui.chart(C.full_matrix(pp, A), key="q3_full")
-    vt = " · ".join(f"Q{r['q']}: ממוצע {r['obs'] * 100:.0f}%, 95% מהערבובים {r['lo'] * 100:.0f}–{r['hi'] * 100:.0f}%, p={r['p']:.3f}" for r in rec)
-    ui.note(f"<b>מבחן פרמוטציה</b> ({M.STATS['permutations']:,} ערבובים של תוויות הרבעונים בתוך כל שנה): {vt}. \"חוזר\" = גבוה מ-95% מהערבובים, גם כשמוציאים כל שנה בנפרד. "
-            f"{len(years)} שנים מספיקות לתיאור דפוס חוזר, לא להוכחת עונתיות.")
-    with st.expander("איך מחושב הדמיון? (עם הזוג שנבחר כדוגמה)"):
-        st.markdown("1. **מדד רבעוני לכל סוג עבירה:** החלק שלו מכלל רשומות העבירה ברבעון, ביחס לחלק הרגיל שלו באותה שנה (חציון ארבעת הרבעונים, אחרי הורדת השינוי בין השנים).\n"
-                    "2. **מעל, מתחת או קרוב לרגיל:** מספר תיקים משתנה במקרה בערך ב-1/√n, ולכן סטייה בתוך הטווח הזה לא נספרת.\n"
-                    "3. **התאמת כיוון:** מבין הסוגים שזזו בבירור בשני הרבעונים, איזה חלק זז לאותו צד. המשקל של סוג הוא שורש מספר התיקים שלו.\n"
-                    "4. **חוזר או לא:** ההתאמה הממוצעת בין אותו רבעון בכל זוגות השנים, מול ערבובים אקראיים.")
-        st.code("agreement = Σ w·[same side] / Σ w   (types beyond ±1/√n in both quarters, w = √n)", language=None)
-        rows = M.pair_agree(prof, pa, pb)
-        STATE = {"same": "אותו כיוון", "diff": "כיוון הפוך", "skip": "לא נספר (קרוב לרגיל)"}
-        st.markdown(f"**{labels_pp[pa]} מול {labels_pp[pb]} = {A[pa][pb] * 100:.0f}%**; נספרו {sum(r['state'] != 'skip' for r in rows)} מתוך {len(rows)} סוגים. עשרת הסוגים הגדולים:")
-        ui.table([{"סוג עבירה": r["e"].label, labels_pp[pa]: C.change_text(r["ra"]), labels_pp[pb]: C.change_text(r["rb"]), "אזור הרעש": f"±{r['zone'] * 100:.0f}%",
-                   "נספר כ": STATE[r["state"]]} for r in rows[:10]], key="q3_pair")
+        sq, df, sy = kinds["same_quarter"], kinds["different"], kinds["same_year"]
+        cmp = "דומה יותר" if sq["mean"] > df["mean"] + 0.02 else ("דומה פחות" if sq["mean"] < df["mean"] - 0.02 else "דומה באותה מידה")
+        ui.finding(f"בממוצע, אותו רבעון בשנים שונות {cmp} (<b>{sq['mean'] * 100:.0f}%</b>, {sq['n']} זוגות) מרבעונים שונים בשנים שונות "
+                   f"(<b>{df['mean'] * 100:.0f}%</b>, {df['n']} זוגות). ההכרעה לכל רבעון בנפרד היא במבחן שמתחת.")
+        ui.note(f"רבעונים שונים באותה שנה נראים שונים ({sy['below_half']} מתוך {sy['n']} הזוגות מתחת ל-50%, ממוצע {sy['mean'] * 100:.0f}%), וזה לא ממצא: כל רבעון מושווה לרגיל של אותה שנה, "
+                "ולכן אם רבעון אחד מעל הרגיל, אחר באותה שנה חייב להיות מתחתיו. הם לא נכנסים להשוואה ולמבחן. " + perm_note)
+        with st.expander("איך מחושב הדמיון?"):
+            st.markdown(STEPS)
+            st.code(FORMULA, language=None)
+            ui.table([{"סוג הזוג": lab, "זוגות": k["n"], "התאמה ממוצעת": f"{k['mean'] * 100:.0f}%", "חציון": f"{k['median'] * 100:.0f}%",
+                       "טווח": T.ltr(f"{k['min'] * 100:.0f}%–{k['max'] * 100:.0f}%")}
+                      for lab, k in (("אותו רבעון, שנים שונות", sq), ("רבעונים שונים, שנים שונות", df), ("רבעונים שונים, אותה שנה", sy))], key="q3_kinds")
+            st.markdown("להסבר של זוג מסוים, עם טבלת הסוגים שנספרו, בחרו \"אותו רבעון\" למעלה.")
 
     st.markdown("#### מה מאפיין כל רבעון?")
+    ui.unit("לכל אופי עבירה: כמה החלק שלו מכלל העבירות ברבעון גבוה או נמוך מהרגיל של אותה שנה. נקודה לכל שנה, והפס הוא החציון: "
+            "אדום = מעל הרגיל, כחול = מתחת; פס מלא ושם מודגש = כל השנים באותו צד (דפוס קבוע). חץ בקצה = ערך מחוץ לציר.")
     hl = st.radio("מה להדגיש", ["flags"] + list(years), format_func=lambda v: "חריגים ושבירות" if v == "flags" else str(v), horizontal=True, key="q3_hl")
-    ui.unit("לכל אופי עבירה: כמה החלק שלו מכלל העבירות ברבעון גבוה או נמוך מהרגיל של אותה שנה. נקודה לכל שנה; הקו האנכי = החציון (כהה: כל השנים באותו צד). "
-            "מעוין = שנה חריגה, ריבוע = שבירת דפוס, נקודה חלולה = רבעון ארעי.")
     prov = {p["i"] for p in P if p["provisional"]}
     lo_r, hi_r = C.quarter_range(profc)
     for b, col in enumerate(st.columns(4)):
+        qq = M.QUARTERS[b]
         with col:
-            ui.chart(C.quarter_panel(F, profc, list(years), b, lo_r, hi_r, hl, prov), key=f"q3_panel_{b + 1}")
-    shown = list(years) if hl == "flags" else [hl]
-    ui.legend([(f'<span style="display:inline-block;width:3px;height:14px;background:{T.INK}"></span>', "חציון השנים (כהה: דפוס קבוע)")]
-              + [(ui.chip(T.year_color(y, list(years))), str(y)) for y in shown]
-              + [(ui.chip(T.MUTED), "שאר השנים" if hl != "flags" else "שנה בלי חריגה")])
-    ui.note(f"חריג: מרחק מהחציון של שאר השנים בין 5% הגדולים בגרף (מעל {F['unusualAt'] * 100:.0f}%). שבירה: שאר השנים באותו צד, והשנה הזו בצד השני או קרובה לרגיל (עד {F['noise'] * 100:.0f}%).")
+            with st.container(border=True):
+                st.markdown(f'<div class="cv-qp-head"><b>{qq["label"]}</b><span>{qq["months"]}</span></div>', unsafe_allow_html=True)
+                ui.chart(C.quarter_panel(F, profc, list(years), b, lo_r, hi_r, hl, prov), key=f"q3_panel_{b + 1}")
+    ring = lambda c, style: f'<span class="cv-dot" style="background:{c};box-shadow:{style}"></span>'
+    bar = lambda c: f'<span class="cv-bar" style="background:{c}"></span>'
+    items = []
+    if hl == "flags":
+        items += [(ring(T.year_color(years[0], list(years)), f"0 0 0 1.8px {T.INK}"), "חריג"),
+                  (ring(T.year_color(years[0], list(years)), f"0 0 0 1.5px {T.SURFACE}, 0 0 0 2.8px {T.INK}"), "שבירת דפוס")]
+    items += [(ui.chip(T.year_color(y, list(years))), str(y)) for y in (list(years) if hl == "flags" else [hl])]
+    items += [(f'<span class="cv-dot small" style="background:{T.MUTED}"></span>', "שאר השנים"),
+              (bar(T.UP) + bar(T.DOWN), "חציון מעל / מתחת לרגיל (מלא: דפוס קבוע)")]
+    if any(p["provisional"] and p["year"] in years for p in P):
+        items.append((f'<span class="cv-dot" style="background:{T.SURFACE};box-shadow:0 0 0 1.6px {T.INK2}"></span>', "רבעון ארעי"))
+    ui.legend(items)
+    ui.note(f"חריג: מרחק מהחציון של שאר השנים בין 5% הגדולים בגרף (מעל {F['unusualAt'] * 100:.0f}%). שבירה: שאר השנים באותו צד, והשנה הזו בצד השני או קרובה לרגיל (עד {F['noise'] * 100:.0f}%). "
+            f"הציר משותף לארבעת הרבעונים ({C.change_text(lo_r)} עד {C.change_text(hi_r)}), כדי שאפשר יהיה להשוות ביניהם.")
 
 # ---------------------------------------------------------------- B
 with tab_b:
@@ -194,20 +237,35 @@ with tab_c:
     ui.finding(f"ב-{firm[0]['year']}–{firm[-1]['year']}, {len(downs)} סוגי עבירה ירדו בהתמדה ו-{len(ups)} עלו."
                + (f" הירידה החדה ביותר: <b>{downs[0].label}</b> ({C.change_text(tr[downs[0].id]['change'])})." if downs else "")
                + (f" העלייה החדה ביותר: <b>{ups[0].label}</b> ({C.change_text(tr[ups[0].id]['change'])})." if ups else ""))
-    ui.unit(f"סוגים עם מגמה יציבה (R² ≥ {M.TRENDS['minR2']}) ושינוי של לפחות {M.TRENDS['minYearly'] * 100:.0f}% בשנה. המספר: ארבעת הרבעונים האחרונים מול ארבעת הראשונים. "
-            "קו רציף: מספר התיקים (100 = הממוצע של הסוג); מקווקו: קו המגמה; נקודה חלולה: רבעון שלא נכלל בחישוב.")
+    ui.unit(f"סוגים עם מגמה יציבה (R² ≥ {M.TRENDS['minR2']}) ושינוי של לפחות {M.TRENDS['minYearly'] * 100:.0f}% בשנה. המספר: ארבעת הרבעונים האחרונים מול ארבעת הראשונים "
+            "(אדום: עלייה, כחול: ירידה). קו רציף: מספר התיקים (100 = הממוצע של הסוג); מקווקו: קו המגמה; נקודה חלולה: רבעון שלא נכלל בחישוב; "
+            "רצועה בהירה: רבעון של אירוע (" + ", ".join(e["label"] for e in M.EVENTS) + "). הציר האנכי מתחיל ב-0 בכל כרטיס.")
     banned = M.banned_periods(D)
+    events = {D.pindex[e["period"]]: f"{e['label']} ({e['when']})" for e in M.EVENTS if e["period"] in D.pindex}
+    PER_ROW = 4   # as in the original grid (cards of at least 230px: four in a row on a wide screen)
     for title, lst_ in (("עלו", ups), ("ירדו", downs)):
-        st.markdown(f"**{title}** ({len(lst_)} סוגים עומדים בתנאי" + (f", מוצגים {M.TRENDS['perSide']} החדים" if len(lst_) > M.TRENDS["perSide"] else "") + ")")
+        st.markdown(f"**{title}** <span style='color:{T.INK3}'>({len(lst_)} סוגים עומדים בתנאי" +
+                    (f", מוצגים {M.TRENDS['perSide']} החדים" if len(lst_) > M.TRENDS["perSide"] else "") + ")</span>", unsafe_allow_html=True)
         if not lst_:
             st.caption("אין סוג עבירה שעומד בתנאי.")
             continue
-        cols = st.columns(M.TRENDS["perSide"])
-        for col, ent in zip(cols, lst_[:M.TRENDS["perSide"]]):
-            t = tr[ent.id]
-            m = sum(ent.records[p["i"]] for p in firm) / len(firm)
-            with col:
-                st.markdown(f"**{ent.label}**  \n{C.change_text(t['change'])} · {LAB.get(ent.category, 'אחר')} · {T.ltr('%+.0f%%' % (t['yearly'] * 100))} בשנה")
-                ui.chart(C.trend_panel(ent.label, P, [100 * v / m for v in ent.records], [100 * v / m for v in t["fit"]], banned, ent.records, t["fit"],
-                                       color=T.CATEGORY.get(ent.category, T.CATEGORY["other"])), key=f"q3_tr_{ent.id}")
+        shown = lst_[:M.TRENDS["perSide"]]
+        for r0 in range(0, len(shown), PER_ROW):
+            for col, ent in zip(st.columns(PER_ROW), shown[r0:r0 + PER_ROW]):
+                t = tr[ent.id]
+                m = sum(ent.records[p["i"]] for p in firm) / len(firm)
+                with col, st.container(border=True):
+                    st.markdown(f'<div class="cv-tm-head"><b title="{ent.label}">{ent.label}</b>'
+                                f'<span class="cv-tm-num" style="color:{T.UP if t["change"] >= 1 else T.DOWN}">{C.change_text(t["change"])}</span></div>'
+                                f'<div class="cv-tm-sub">{LAB.get(ent.category, "אחר")} · {T.ltr("%+.0f%%" % (t["yearly"] * 100))} בשנה</div>', unsafe_allow_html=True)
+                    ui.chart(C.trend_panel(ent.label, P, [100 * v / m for v in ent.records], [100 * v / m for v in t["fit"]], banned, ent.records, t["fit"],
+                                           color=T.CATEGORY.get(ent.category, T.CATEGORY["other"]), events=events), key=f"q3_tr_{ent.id}")
     st.caption("מגמה ברישום יכולה לשקף שינוי באכיפה, בדיווח או בסיווג, ולא רק שינוי בהתנהגות. רצח (301) לא מוצג: הקו שלו נשלט על ידי רבעון חריג אחד.")
+    with st.expander("איך נבחרו המגמות?"):
+        n_used = sum(1 for p in P if p["i"] not in banned)
+        excl = [next((t.label for t in D.types() if t.code == c), c) + f" ({c})" for c in M.TRENDS.get("exclude", [])]
+        st.markdown(f"1. **קו מגמה:** קו ישר על לוג מספר התיקים לפי הזמן, על {n_used} רבעונים רגילים (בלי רבעוני האירועים ובלי הרבעון הארעי). השינוי בשנה = שיפוע הקו.\n"
+                    f"2. **מגמה יציבה:** הקו מסביר לפחות {M.TRENDS['minR2'] * 100:.0f}% מהתנודות (R²), והשינוי לפחות {M.TRENDS['minYearly'] * 100:.0f}% בשנה. "
+                    f"נבדקו סוגים עם לפחות {M.TRENDS['minMedian']} תיקים ברבעון טיפוסי.\n"
+                    "3. **המספר בכותרת:** ארבעת הרבעונים האחרונים מול ארבעת הראשונים, כך שהעונות מתקזזות.\n"
+                    + (f"4. **לא מוצגים:** {', '.join(excl)}: הקו נשלט על ידי רבעון חריג אחד ולא מראה מגמה ברורה בגרף." if excl else ""))

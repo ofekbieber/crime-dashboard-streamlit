@@ -236,6 +236,20 @@ def agreement(prof):
     return A
 
 
+def pair_kinds(prof, A):
+    """Direction agreement summarised by kind of pair (for the all-pairs view): the same quarter in different years,
+    different quarters in different years, and different quarters of the same year (tied by the yearly normalisation)."""
+    pp = prof["pp"]
+    vals = {"same_quarter": [], "different": [], "same_year": []}
+    for a in range(len(pp)):
+        for b in range(a + 1, len(pp)):
+            kind = "same_year" if pp[a]["year"] == pp[b]["year"] else ("same_quarter" if pp[a]["q"] == pp[b]["q"] else "different")
+            vals[kind].append(A[a][b])
+    return {k: {"n": len(v), "mean": float(np.mean(v)), "median": float(np.median(v)), "min": float(min(v)), "max": float(max(v)),
+                "below_half": int(sum(x < 0.5 for x in v))}
+            for k, v in vals.items() if v}
+
+
 def pair_agree(prof, a, b):
     """Each type's part in the agreement of periods a and b."""
     sw = sum(prof["w"])
