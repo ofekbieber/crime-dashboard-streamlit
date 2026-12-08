@@ -35,10 +35,10 @@ def run_page(name, choices=None):
 CASES = [
     ("home.py", None, 0),
     ("about.py", None, 0),
-    ("q1_socioeconomic.py", None, 4),
-    ("q1_socioeconomic.py", {"q1_year": 2023, "q1_var": "satisfaction", "q1_view": "עמודות", "q1_x": "unemp", "q1_y": "violence"}, 4),
-    ("q1_socioeconomic.py", {"q1_minpop": 50000, "q1_var": "life", "q1_x": "ses", "q1_y": "fraud"}, 4),
-    ("q1_socioeconomic.py", {"q1_districts": ["הדרום"], "q1_ses_lo": 1, "q1_ses_hi": 3}, 3),
+    ("q1_socioeconomic.py", None, 3),   # Sankey, composition, box plot (bars and scatter removed on 8.12)
+    ("q1_socioeconomic.py", {"q1_year": 2023, "q1_var": "satisfaction"}, 3),
+    ("q1_socioeconomic.py", {"q1_minpop": 50000, "q1_var": "life"}, 3),
+    ("q1_socioeconomic.py", {"q1_districts": ["הדרום"], "q1_ses_lo": 1, "q1_ses_hi": 3}, 2),   # too few survey cities for the Sankey
     ("q2_spatial.py", None, 4),   # map, two PCA scatters, heatmap (the violin chart was removed on 8.12)
     ("q2_spatial.py", {"q2_mode": "אשכולות הרכב הפשיעה", "q2_k": 4, "q2_sk": 2, "q2_search": ["חיפה", "אילת"]}, 4),
     ("q2_spatial.py", {"q2_k": 6, "q2_mode": "אשכולות הרכב הפשיעה", "q2_minpop": 20000}, 4),

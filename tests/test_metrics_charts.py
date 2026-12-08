@@ -43,27 +43,31 @@ def test_level_rates_and_sankey_conserve():
         assert l["rate_total"] == pytest.approx(g["offences"].sum() / g["population"].sum() * 1000)
         assert sum(l["rate_" + c] for c in CATS) == pytest.approx(l["rate_classified"])
         assert l["rate_classified"] + l["rate_other"] == pytest.approx(l["rate_total"])
-    links = Mx.sankey_flows(lv, CATS)
-    # every flow and node has the denominator of one level: each level's flows add up to its bar, and every node
-    # (a piece of a level bar on the left, a character node on the right) has exactly one flow, so no node adds
-    # rates of different populations
-    K = len(links)
-    for l in lv:
-        assert sum(k["value"] for k in links if k["level"] == l["level"]) == pytest.approx(l["rate_classified"])
-    assert [k["source"] for k in links] == list(range(K)) and [k["target"] for k in links] == list(range(K, 2 * K))
-    for k in links:
-        g = S[S["name"].isin(lv[k["level"]]["cities"])]
-        assert k["value"] == pytest.approx(g["n_" + k["cat"]].sum() / g["population"].sum() * 1000) and k["value"] > 0
-    assert not any(k["cat"] == "other" for k in links)
-    fig = C1.sankey(lv, links, CATS, LAB, "x")
+    # the Sankey in its original shape (level -> district -> character): one denominator, the population of all
+    # the cities in the chart, so the flows add up: in = out at every district, and the level flows, the district
+    # flows and the character flows each add up to the classified rate of all the cities together
+    fl = Mx.sankey_flows(Y, "safety", CATS, T.DISTRICT_ORDER)
+    P = S["population"].sum()
+    assert fl["population"] == P and fl["n_cities"] == 18
+    nodes, links = fl["nodes"], fl["links"]
+    total = sum(S["n_" + c].sum() for c in CATS) / P * 1000
+    lvl = [l for l in links if "level" in l]
+    cat = [l for l in links if "cat" in l]
+    assert sum(l["value"] for l in lvl) == pytest.approx(total) and sum(l["value"] for l in cat) == pytest.approx(total)
+    for i, n in enumerate(nodes):
+        if n["kind"] == "district":
+            assert sum(l["value"] for l in links if l["target"] == i) == pytest.approx(sum(l["value"] for l in links if l["source"] == i))
+    for l in lvl:   # independent recount of one flow
+        g = S[S["name"].isin(l["cities"])]
+        assert set(g["district"]) == {l["district"]} and l["value"] == pytest.approx(sum(g["n_" + c].sum() for c in CATS) / P * 1000)
+    for l in cat:
+        g = S[S["district"] == l["district"]]
+        assert l["value"] == pytest.approx(g["n_" + l["cat"]].sum() / P * 1000) and l["value"] > 0
+    assert sorted(c for l in lvl for c in l["cities"]) == sorted(S["name"])   # every city exactly once
+    fig = C1.sankey(lv, fl, CATS, LAB, "x")
     tr = fig["data"][0]
-    assert tr["link"]["value"] == [k["value"] for k in links] and len(tr["node"]["label"]) == 2 * K
-    # fixed positions: left pieces of a level are contiguous and in category order; the right nodes do not overlap
-    xs, ys, centres = C1.sankey_positions(lv, links, C1.SANKEY_HEIGHT - 32, C1.SANKEY_PAD)
-    c = [centres[i] for i in range(3)]
-    assert tr["node"]["x"] == xs and tr["node"]["y"] == ys and c == sorted(c)
-    assert ys[K:] == sorted(ys[K:]) and ys[:K] == sorted(ys[:K])
-    assert [a["text"].split("·")[1].strip() for a in fig["layout"]["annotations"]] == [f"{l['rate_classified']:.1f}" for l in lv]
+    assert tr["link"]["value"] == [l["value"] for l in links] and len(tr["node"]["label"]) == len(nodes)
+    assert not any(n["kind"] == "cat" and n["id"] == "other" for n in nodes)
     # the weighted rates of the check made on 7.12 (2024, safety): low 49.5, middle 33.8, high 45.4 (all records)
     assert [round(l["rate_total"], 1) for l in lv] == [49.5, 33.8, 45.4]
 
@@ -97,12 +101,15 @@ def test_basemap_and_map_background():
     x0, y0, x1, y1 = bm["box"]
     assert all(x0 <= x <= x1 and y0 <= y <= y1 for f in bm["features"] for poly in f["geometry"]["coordinates"] for ring in poly for x, y in ring)
     layers = C2.map_layers(bm)
-    assert [(l["type"], l["color"]) for l in layers] == [("fill", T.MAP_SEA), ("fill", T.MAP_NEIGHBOUR), ("fill", T.MAP_LAND), ("fill", T.MAP_SEA), ("line", T.MAP_BORDER)]
-    assert all(l["below"] == "traces" and l["sourcetype"] == "geojson" for l in layers)
+    drawn = [l for l in layers if l["sourcetype"] == "geojson"]
+    assert [(l["type"], l["color"]) for l in drawn] == [("fill", T.MAP_SEA), ("fill", T.MAP_NEIGHBOUR), ("fill", T.MAP_LAND), ("fill", T.MAP_SEA), ("line", T.MAP_BORDER)]
+    assert all(l["below"] == "traces" for l in layers)
+    tiles = [l for l in layers if l["sourcetype"] == "raster"]   # the street map, above the drawing, under the points
+    assert layers[-len(tiles):] == tiles and all("{z}/{x}/{y}" in l["source"][0] and l["sourceattribution"] for l in tiles)
     M = q2[q2["lat"].notna()].copy()
     M["rate"], M["q"] = Mx.q2_rate(M), Mx.quartiles(Mx.q2_rate(M))
     fig = C2.map_figure(M, "quartile", basemap=bm)
-    assert fig["layout"]["map"]["style"] == "white-bg" and len(fig["layout"]["map"]["layers"]) == 5
+    assert fig["layout"]["map"]["style"] == "white-bg" and len(fig["layout"]["map"]["layers"]) == 5 + len(C2.tile_layers())
 
 
 def test_district_colours_are_fixed_per_district():

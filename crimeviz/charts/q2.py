@@ -1,14 +1,15 @@
 """
 charts/q2.py — the figures of research question 2, as Plotly figure dictionaries.
-The map uses Plotly's MapLibre map (trace type "scattermap") on a background drawn from data inside the project:
-the outlines of Israel, the West Bank and Gaza and of the neighbouring countries (Natural Earth, public domain;
-data/reference/basemap_israel.geojson, built by analysis/build_basemap.py), sea in light blue. No map service, no
-token, nothing loaded from the internet, so the background shows on any computer, also without a connection.
-(8.12: CARTO's tiles did not show on the user's computer, and could not be checked in the development environment.)
+The map uses Plotly's MapLibre map (trace type "scattermap"). Background, bottom to top: a drawing from data inside
+the project (sea; Israel, the West Bank and Gaza; the neighbouring countries; the Sea of Galilee and the Dead Sea;
+borders — Natural Earth, public domain, data/reference/basemap_israel.geojson, built by analysis/build_basemap.py),
+then OpenStreetMap's street map with the localities, slightly transparent. If the street map cannot load, the drawing
+still shows, and the points never depend on either.
 """
 from __future__ import annotations
 
 import math
+import os
 
 import numpy as np
 
@@ -17,6 +18,12 @@ from ..metrics import poisson_ci
 from .q1 import rgba
 
 MAP_STYLE = "white-bg"   # a style with no tiles and no fonts to load
+# A street map with the localities and their names (in Hebrew in Israel) on top of the drawn background, a little
+# transparent so the coloured points stay in front: OpenStreetMap's standard tiles, loaded by the viewer's browser.
+# Where they do not load (no internet, a blocked server), the drawn background below shows instead.
+# CRIMEVIZ_MAP_TILES: another tile URL template, or "off" for the drawn background alone.
+MAP_TILES = os.environ.get("CRIMEVIZ_MAP_TILES", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
+MAP_TILES_ATTRIBUTION = "© OpenStreetMap contributors"
 
 
 def map_layers(basemap):
@@ -36,7 +43,13 @@ def map_layers(basemap):
             {"sourcetype": "geojson", "source": fc(focus), "type": "fill", "color": T.MAP_LAND, "below": "traces"},
             {"sourcetype": "geojson", "source": fc(lakes), "type": "fill", "color": T.MAP_SEA, "below": "traces"},
             {"sourcetype": "geojson", "source": fc(land), "type": "line", "color": T.MAP_BORDER,
-             "line": {"width": 0.8}, "below": "traces"}]
+             "line": {"width": 0.8}, "below": "traces"}] + tile_layers()
+
+
+def tile_layers():
+    if not MAP_TILES or MAP_TILES.lower() == "off":
+        return []
+    return [{"sourcetype": "raster", "source": [MAP_TILES], "below": "traces", "opacity": 0.8, "sourceattribution": MAP_TILES_ATTRIBUTION}]
 
 GROUP_COLORS = {"low": "#0068c9", "mid": "#83c9ff", "high": "#ff2b2b"}   # part 2's colours for the density groups
 

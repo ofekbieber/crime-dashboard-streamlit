@@ -19,9 +19,9 @@ Two kinds of failed requests are listed but do not fail the check, because they 
   - Streamlit's own probe: opening /q1 directly, the browser first asks /q1/_stcore/health, gets 404, and then
     finds the server at /_stcore/health. The check confirms the second request succeeded.
   - a resource on another site that this machine's network refused (a proxy error such as
-    ERR_TUNNEL_CONNECTION_FAILED): map tiles from basemaps.cartocdn.com, web fonts from fonts.googleapis.com. The
-    report lists them as "not checked here"; the map errors they cause in the console are listed with them. The map's
-    points do not depend on them (the tiles are a layer under a built-in style), so the map is still checked.
+    ERR_TUNNEL_CONNECTION_FAILED): the street-map tiles (tile.openstreetmap.org), web fonts (fonts.googleapis.com).
+    The report lists them as "not checked here"; the map errors they cause in the console are listed with them. The
+    map's points and its drawn background do not depend on them, so the map is still checked.
 """
 import argparse
 import hashlib
@@ -39,7 +39,7 @@ OUT = os.path.join(ROOT, "tests", "screenshots")
 # page path, file name, minimum Plotly charts on first load, steps (description, action) — run at desktop width
 PAGES = [
     ("", "home", 0, []),
-    ("q1", "q1", 4, [
+    ("q1", "q1", 3, [
         ("מסנן שנה → 2023", ("select", "שנה", "2023")),
         ("מסנן אשכול: מ־3", ("select", "אשכול מ־", "3")),
         ("מסנן אשכול: עד 8", ("select", "עד אשכול", "8")),
@@ -50,7 +50,6 @@ PAGES = [
         ("שיעור מקסימלי → 60", ("number", "שיעור פשיעה מקסימלי לכל 1,000 (0 = בלי הגבלה)", "60")),
         ("רשויות מסוימות → חיפה", ("ms_type", "רשויות מסוימות בלבד", "חיפה")),
         ("ביטול הבחירה של חיפה", ("ms_backspace", "רשויות מסוימות בלבד")),
-        ("תצוגת עמודות במקום זרימה", ("radio", "עמודות")),
         ("מדד הסקר → שביעות רצון מאזור המגורים", ("radio", "שביעות רצון מאזור המגורים")),
         ("לשונית ב · מצב כלכלי ופשיעה", ("tab", "ב · מצב כלכלי ופשיעה")),
         ("לשונית ג · פיזור לפי מחוז", ("tab", "ג · פיזור לפי מחוז")),
@@ -81,7 +80,8 @@ PAGES = [
 ]
 
 PROBE = re.compile(r"^https?://[^/]+/[^_][^?]*/_stcore/(health|host-config)")
-MAP_ERRORS = re.compile(r"Map error|Style is not done loading|maplibre|cartocdn|tile", re.I)
+MAP_ERRORS = re.compile(r"Map error|Style is not done loading|maplibre|AJAXError|tile", re.I)
+TILE_URL = re.compile(r"/\d+/\d+/\d+(@2x)?\.(png|jpg|pbf)$")   # a map tile, whatever the server
 
 # what the page looks like, for "did this step change anything": visible text + every chart's data
 SIGNATURE_JS = """() => {
@@ -284,7 +284,7 @@ def main():
                         chk["leftAligned"] = list(dict.fromkeys(chk["leftAligned"] + chk2["leftAligned"]))
                     # map errors caused by tiles the network refused belong to the network, not to the app
                     errs = state["errors"]
-                    if any("cartocdn" in b or "maplibre" in b for b in state["blocked"]):
+                    if any(TILE_URL.search(b) or "maplibre" in b for b in state["blocked"]):
                         external.update(f"{e} (בעקבות חסימת שרת המפות)" for e in errs if MAP_ERRORS.search(e))
                         errs = [e for e in errs if not MAP_ERRORS.search(e)]
                     external.update(state["blocked"])
@@ -317,8 +317,8 @@ def main():
             m = re.match(r"^(https?://[^/]+)/", e)
             if m and not e.startswith(("JS", "iV")):
                 key = m.group(1)
-            elif "cartocdn" in e:
-                key = "שגיאות בקונסול על אריחי מפה שלא נטענו (basemaps.cartocdn.com)"
+            elif MAP_ERRORS.search(e) and TILE_URL.search(e.split(" (")[0].split()[-1] if e.split() else ""):
+                key = "שגיאות בקונסול על אריחי מפה שלא נטענו"
             else:
                 key = e.splitlines()[0][:140]
             by_host[key] = by_host.get(key, 0) + 1

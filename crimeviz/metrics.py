@@ -78,28 +78,45 @@ def level_rates(df, var, cats):
     return out
 
 
-def sankey_flows(levels, cats):
-    """Flows of the Sankey (team decision 1; corrected on 8.12). Every node and every flow is a rate with ONE
-    denominator: the population of one survey level.
+def sankey_flows(df, var, cats, district_order=None):
+    """The Sankey of part 1 in its original shape (restored 8.12 at the user's request): survey level -> CBS district
+    -> offence character. Valid widths for that shape need one denominator for every flow, because a district node
+    gathers cities from several levels and a character node gathers all districts. The denominator is the population
+    P of all the cities in the chart:
 
-        bar   level L               height = rate_classified(L) = sum over c of n(L, c) / pop(L) x 1,000
-        flow  L -> (L, c)           value  = rate(L, c)          = n(L, c) / pop(L) x 1,000
-        node  (L, c)                value  = rate(L, c)  (one incoming flow, so nothing is added across levels)
+        flow  level L -> district d      = records (7 characters) of the cities in L and d / P x 1,000
+        flow  district d -> character c  = records of c in the cities of d / P x 1,000
+        node                             = what flows through it (in = out at every district)
 
-    The character nodes are not shared between levels: a shared node would add rate(L1, c) + rate(L2, c) + rate(L3, c),
-    rates of different populations, which is neither a total nor an average rate. (A shared node can only be valid with
-    one common denominator for every flow, the population of all 18 cities; then every width is proportional to the
-    record counts, the very weighting by city size the normalisation was meant to remove.)
-
-    Drawing (8.12): the bar of a level is drawn as one piece per flow, stacked with no gap, in the colour of the level,
-    so that every node of the figure has exactly one flow. With several flows leaving one node, the plotly.js inside
-    Streamlit orders them by its own automatic layout even when the node positions are fixed, and thin flows crossed
-    the others; with one flow per node there is nothing to order. Only flows with a positive rate get nodes.
-    Returns links in level order, then category order: source = k (piece k of the left bars), target = K + k, where
-    K = the number of links."""
-    pairs = [(lv, c) for lv in levels for c in cats if lv["rate_" + c] and lv["rate_" + c] > 0]
-    K = len(pairs)
-    return [{"source": k, "target": K + k, "value": lv["rate_" + c], "cat": c, "level": lv["level"]} for k, (lv, c) in enumerate(pairs)]
+    So every width is a share of the records of these cities on one scale (their sum = the classified rate of all of
+    them together), and flows add up. The original summed the rates of single cities, which does not add up (in and
+    out of a district differed). A width is not a level's own rate: those, each on its own population, are in the
+    tooltips and in the finding above the chart (level_rates). Bigger cities have wider flows, as their records are
+    more. Only flows with a positive value are returned.
+    Returns nodes (levels, districts, characters in this order) and links."""
+    d = survey_levels(df, var)
+    P = float(d["population"].sum())
+    k = 1000.0 / P if P else 0.0
+    d["classified"] = sum(d["n_" + c] for c in cats)
+    present = sorted(d["district"].unique(), key=lambda x: (district_order or []).index(x) if x in (district_order or []) else 99)
+    nodes = [{"kind": "level", "id": lv} for lv in range(3)] + [{"kind": "district", "id": x} for x in present] + [{"kind": "cat", "id": c} for c in cats]
+    idx = {(n["kind"], n["id"]): i for i, n in enumerate(nodes)}
+    links = []
+    for lv in range(3):
+        for x in present:
+            g = d[(d["level"] == lv) & (d["district"] == x)]
+            v = float(g["classified"].sum()) * k
+            if v > 0:
+                links.append({"source": idx[("level", lv)], "target": idx[("district", x)], "value": v, "level": lv, "district": x,
+                              "cities": g.sort_values(var)["name"].tolist(), "records": int(g["classified"].sum())})
+    for x in present:
+        g = d[d["district"] == x]
+        for c in cats:
+            v = float(g["n_" + c].sum()) * k
+            if v > 0:
+                links.append({"source": idx[("district", x)], "target": idx[("cat", c)], "value": v, "district": x, "cat": c,
+                              "records": int(g["n_" + c].sum())})
+    return {"nodes": nodes, "links": links, "population": int(P), "n_cities": int(len(d))}
 
 def ses_composition(df, cats):
     """Per socio-economic cluster: authorities, population, weighted total rate (all valid records / population) and

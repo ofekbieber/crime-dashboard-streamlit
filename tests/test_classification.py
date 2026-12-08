@@ -43,16 +43,14 @@ def _category_traces(fig):
 
 
 def test_category_charts_show_exactly_the_seven():
-    rec = run_page("q1_socioeconomic.py", {"q1_view": "עמודות"})
+    rec = run_page("q1_socioeconomic.py")
     charts = {c["key"]: c["fig"] for c in rec.charts}
-    bars = [t["x"] for t in charts["q1_levelbars"]["data"]]
-    assert all(set(x) == LABELS for x in bars)
     comp = _category_traces(charts["q1_comp"])
     assert set(comp) == LABELS and len(comp) == 7
-    rec = run_page("q1_socioeconomic.py")
-    sk = [c["fig"] for c in rec.charts if c["key"] == "q1_sankey"][0]["data"][0]
-    cats_drawn = {c for c in sk["link"]["customdata"] for c in [c[1]]}
-    assert cats_drawn <= LABELS and len(sk["node"]["label"]) == 2 * len(sk["link"]["value"])
+    sk = charts["q1_sankey"]["data"][0]
+    n = len(sk["node"]["label"])
+    cat_nodes = [l for l in sk["node"]["label"] if l in LABELS]
+    assert set(cat_nodes) <= LABELS and len(cat_nodes) == len(set(cat_nodes)) and n == 3 + len([l for l in sk["node"]["label"] if l.startswith("מחוז ")]) + len(cat_nodes)
     assert not any("מסווג" in l or l.startswith("אחר") for l in sk["node"]["label"])
 
 
