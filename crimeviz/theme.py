@@ -73,19 +73,47 @@ def axis(title=None, **extra):
     return a
 
 
+# Bidirectional text. A signed number inside Hebrew text is reordered by the browser: "-12%" showed as "-%12" and
+# "+95%" as "+%95" (browser check, 8.12). LRI ... PDI isolates the number as left-to-right; RLI ... PDI gives a mixed
+# label inside a chart (where Plotly writes left to right) a right-to-left base. The marks are invisible.
+def ltr(text):
+    return "\u2066" + str(text) + "\u2069"
+
+
+def rtl(text):
+    return "\u2067" + str(text) + "\u2069"
+
+
 # CSS for the Streamlit page: Hebrew right-to-left text, the type scale, cards; charts stay left-to-right
 # inside (Plotly lays out its own text and mirrors badly under direction: rtl).
 CSS = f"""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@400;500;600&family=Frank+Ruhl+Libre:wght@700&display=swap');
 html, body, [class*="st-"], .stMarkdown, .stText, button, input, select, textarea {{ font-family: {FONT}; }}
+/* the rule above also reaches Streamlit's icon spans (their classes start with st-) and turns icons into words such as
+   "home" or "keyboard_arrow_right": give them back the icon font that Streamlit ships */
+[data-testid="stIconMaterial"], [data-testid="stIconMaterial"] * {{ font-family: 'Material Symbols Rounded' !important; }}
 .stApp {{ background: {BG}; }}
 .main .block-container, [data-testid="stMainBlockContainer"] {{ direction: rtl; text-align: right; max-width: 1240px; }}
 [data-testid="stSidebar"] {{ direction: rtl; text-align: right; }}
+[data-testid="stToolbar"] {{ direction: rtl; }}   /* top navigation from the right: home first, as the page reads */
+/* Streamlit sets text-align: left on its element wrappers, so under direction: rtl a short heading or line sat on the
+   left. "start" follows each element's own direction: right for the Hebrew text, left inside the charts (ltr). */
+[data-testid="stMainBlockContainer"] [data-testid="stElementContainer"], [data-testid="stMainBlockContainer"] [data-testid="stMarkdown"],
+[data-testid="stMainBlockContainer"] [data-testid="stMarkdownContainer"], [data-testid="stMainBlockContainer"] [data-testid="stHeading"],
+[data-testid="stMainBlockContainer"] [data-testid="stHeadingWithActionElements"], [data-testid="stMainBlockContainer"] [data-testid="stCaptionContainer"],
+[data-testid="stMainBlockContainer"] [data-testid="stText"], [data-testid="stMainBlockContainer"] [data-testid="stWidgetLabel"],
+[data-testid="stMainBlockContainer"] [data-testid="stExpanderDetails"], [data-testid="stMainBlockContainer"] :is(p, li, h1, h2, h3, h4, h5, label) {{ text-align: start; }}
 [data-testid="stMarkdownContainer"] ul, [data-testid="stMarkdownContainer"] ol {{ padding-right: 1.2rem; padding-left: 0; }}
 [data-testid="stPlotlyChart"], .js-plotly-plot, [data-testid="stDataFrame"] {{ direction: ltr; }}
 [data-testid="stExpander"] summary {{ flex-direction: row-reverse; justify-content: flex-end; gap: .4rem; }}
 h1, h2, h3 {{ font-family: {FONT_DISPLAY}; color: {INK}; letter-spacing: 0; }}
+.cv-key {{ display: flex; align-items: center; gap: .8rem; justify-content: center; color: {INK2}; font-size: .85rem; margin: .1rem 0 .6rem; }}
+.cv-key-bar {{ direction: ltr; width: min(320px, 60vw); }}
+.cv-key-bar > div:first-child {{ height: 10px; border-radius: 3px; }}
+.cv-key-ticks {{ display: flex; justify-content: space-between; font-size: .78rem; color: {INK3}; }}
+.cv-legend {{ display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; justify-content: center; color: {INK2}; font-size: .85rem; margin: .1rem 0 .6rem; }}
+.cv-legend span {{ display: inline-flex; align-items: center; gap: .35rem; }}
 .cv-eyebrow {{ color: {INK3}; font-size: .85rem; font-weight: 600; margin: 0 0 .1rem; }}
 .cv-question {{ color: {INK2}; font-size: 1.05rem; margin: .1rem 0 .6rem; }}
 .cv-finding {{ background: {SURFACE}; border-inline-start: 4px solid {EVENT}; padding: .6rem .9rem; border-radius: 6px; margin: .3rem 0 .8rem; }}

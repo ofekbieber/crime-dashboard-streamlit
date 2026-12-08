@@ -21,20 +21,27 @@ ui.header("שאלה 1 · חברה וכלכלה", "פשיעה ומאפיינים 
 c1, c2, c3, c4 = ui.filter_bar(4)
 year = c1.selectbox("שנה", sorted(df_all["year"].unique(), reverse=True), key="q1_year")
 districts = sorted(df_all["district"].unique())
-sel_d = c2.multiselect("מחוזות (חלוקת הלמ\"ס)", districts, default=districts, key="q1_districts")
-ses_rng = c3.slider("אשכול חברתי־כלכלי", 1, 10, (1, 10), key="q1_ses")
+# empty = every district: seven chips do not fit in the box, so the chosen ones were hidden (browser check, 8.12)
+sel_d = c2.multiselect("מחוזות (חלוקת הלמ\"ס)", districts, key="q1_districts", placeholder="כל המחוזות",
+                       help="בלי בחירה מוצגים כל המחוזות. בחירה של מחוז אחד או יותר מציגה רק אותם.") or districts
+# two lists, not a range slider: in a Hebrew-language browser Streamlit's slider mirrors the handles but not the filled
+# track, so the bar showed a different range from the handles (found in the browser check, 8.12)
+s1, s2 = c3.columns(2)
+ses_lo = s1.selectbox("אשכול מ־", list(range(1, 11)), index=0, key="q1_ses_lo",
+                      help="האשכול החברתי־כלכלי של הלמ\"ס: 1 = הנמוך ביותר, 10 = הגבוה ביותר. מוצגות רשויות מהאשכול הזה ועד האשכול שבחרתם משמאל.")
+ses_hi = s2.selectbox("עד אשכול", list(range(1, 11)), index=9, key="q1_ses_hi")
+ses_rng = (min(ses_lo, ses_hi), max(ses_lo, ses_hi))
 min_pop = c4.selectbox("גודל אוכלוסייה", [0, 2000, 5000, 10000, 20000, 50000], format_func=lambda v: "כל הרשויות" if v == 0 else f"לפחות {v:,} תושבים", key="q1_minpop",
                        help="ביישוב קטן כמה עבירות בודדות משנות את השיעור לכל 1,000 במידה רבה, ולכן השיעור תנודתי. הסינון כבוי כברירת מחדל, ומתחת לפקדים כתוב כמה רשויות הוסתרו.")
 with st.expander("מסננים נוספים"):
     e1, e2 = st.columns(2)
     Y = df_all[df_all["year"] == year]
-    cities = e1.multiselect("רשויות מסוימות בלבד", sorted(Y["name"]), key="q1_cities")
-    rmax = float(Y["rate"].max())
-    max_rate = e2.slider("שיעור פשיעה מקסימלי (הערך העליון = בלי הגבלה)", 0.0, float(round(rmax + 1)), float(round(rmax + 1)), 1.0, key="q1_maxrate")
+    cities = e1.multiselect("רשויות מסוימות בלבד", sorted(Y["name"]), key="q1_cities", placeholder="כל הרשויות")
+    max_rate = e2.number_input("שיעור פשיעה מקסימלי לכל 1,000 (0 = בלי הגבלה)", min_value=0.0, value=0.0, step=1.0, format="%.0f", key="q1_maxrate")
 
 Y = df_all[df_all["year"] == year]
 F = Y[Y["district"].isin(sel_d) & Y["ses"].between(*ses_rng)]
-if max_rate < round(rmax + 1):
+if max_rate > 0:
     F = F[F["rate"] <= max_rate]
 if cities:
     F = F[F["name"].isin(cities)]
@@ -73,7 +80,10 @@ with tab_a:
             ui.note("<b>איך לקרוא:</b> כל רמה (משמאל) מתפצלת לשבע הקטגוריות שלה (מימין). גובה הרמה = סך השיעורים של שבע הקטגוריות בערים שלה; "
                     "כל רצועה = השיעור של קטגוריה אחת באותן ערים, לכל 1,000 תושבים. לכל רמה יש צמתי קטגוריה משלה, ולכן אין צומת שמחבר שיעורים של אוכלוסיות שונות. "
                     "כל התרשים על אותו קנה מידה: משווים רצועות באותו צבע בין הרמות. "
-                    "שכבת המחוזות של התרשים המקורי הוסרה, כי שיעורים של קבוצות שונות אינם מצטברים; המחוזות והערים של כל רמה מופיעים בחלונית.")
+                    "שכבת המחוזות של התרשים המקורי הוסרה, כי שיעורים של קבוצות שונות אינם מצטברים; המחוזות והערים של כל רמה מופיעים בחלונית."
+                    + (" המספר ליד כל רמה הוא סך שבע הקטגוריות; השיעור במשפט שמעל התרשים כולל גם רשומות \"שאר עבירות\" שאינן משויכות לקטגוריה, "
+                       "ולכן הוא מעט גבוה יותר (" + ", ".join(f"{lv['label']}: {lv['rate_classified']:.1f} לעומת {lv['rate_total']:.1f}" for lv in levels) + ")."
+                       if any(f"{lv['rate_classified']:.1f}" != f"{lv['rate_total']:.1f}" for lv in levels) else ""))
         else:
             ui.chart(C.levels_bars(levels, CATS, LAB, SURVEY_VARS[var]), key="q1_levelbars")
         cols = st.columns(3)
@@ -98,7 +108,7 @@ with tab_b:
     fig, fit = C.scatter(P, xvar, X_VARS[xvar][0], y_get, ylab, n_get, X_VARS[xvar][1])
     if fit:
         strength = "חלש" if abs(fit["r"]) < 0.3 else ("בינוני" if abs(fit["r"]) < 0.5 else "חזק")
-        ui.finding(f"המתאם בין {X_VARS[xvar][0]} ל{yopts[yvar]} הוא <b>{fit['r']:+.2f}</b> (קשר {strength}); המשתנה מסביר {fit['r2'] * 100:.0f}% מההבדלים בין {fit['n']} הרשויות.")
+        ui.finding(f"המתאם בין {X_VARS[xvar][0]} ל{yopts[yvar]} הוא <b>{T.ltr('%+.2f' % fit['r'])}</b> (קשר {strength}); המשתנה מסביר {fit['r2'] * 100:.0f}% מההבדלים בין {fit['n']} הרשויות.")
     ui.unit("נקודה לכל רשות. הצבע: האשכול החברתי־כלכלי. בחלונית: מספר הרשומות וטווח 95% של השיעור (רעש ספירה בלבד).")
     ui.chart(fig, key="q1_scatter")
 

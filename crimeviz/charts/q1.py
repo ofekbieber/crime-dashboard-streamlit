@@ -35,30 +35,81 @@ def levels_bars(levels, cats, labels, var_label):
 
 def sankey(levels, links, cats, labels, var_label):
     """Survey level -> its own offence-character nodes (metrics.sankey_flows). Widths = weighted rates per 1,000
-    residents of that level's cities; one common scale for all nodes, so equal colours compare across levels."""
-    n = len(cats)
-    node_labels = [f"{var_label}: {lv['label']} · {lv['rate_classified']:.1f}" for lv in levels]
-    node_colors = list(T.LEVEL[:3])
-    tips = [f"<b>{var_label}: {lv['label']}</b><br>שבע הקטגוריות: {lv['rate_classified']:.1f} רשומות לכל 1,000 תושבים"
-            f"<br>(כולל שאר עבירות: {lv['rate_total']:.1f})<br>{lv['n']} ערים, {lv['population']:,} תושבים: {', '.join(lv['cities'])}"
-            f"<br>מחוזות: {', '.join(lv['districts'])}" for lv in levels]
-    for lv in levels:
-        for c in cats:
-            v = lv["rate_" + c]
-            node_labels.append(f"{labels[c]} {v:.1f}" if v >= 0.04 * lv["rate_classified"] else "")
-            node_colors.append(T.CATEGORY[c])
-            tips.append(f"<b>{labels[c]}</b>, רמה {lv['label']}<br>{v:.2f} רשומות לכל 1,000 תושבים בערים של הרמה"
-                        f"<br>{v / lv['rate_classified'] * 100:.1f}% מהרשומות המסווגות ברמה")
+    residents of that level's cities; one common scale for all nodes, so equal colours compare across levels.
+    Each level's bar is drawn as one piece per flow (see sankey_flows), with its label as an annotation at the middle
+    of the bar; node positions are fixed (sankey_positions), so the order is the same in every browser."""
+    K = len(links)
+    lv_tips = [f"<b>{var_label}: {lv['label']}</b><br>שבע הקטגוריות: {lv['rate_classified']:.1f} רשומות לכל 1,000 תושבים"
+               f"<br>(כולל שאר עבירות: {lv['rate_total']:.1f})<br>{lv['n']} ערים, {lv['population']:,} תושבים: {', '.join(lv['cities'])}"
+               f"<br>מחוזות: {', '.join(lv['districts'])}" for lv in levels]
+    node_labels, node_colors, tips = [], [], []
+    for l in links:                                    # left: the pieces of the level bars
+        node_labels.append("")
+        node_colors.append(T.LEVEL[l["level"]])
+        tips.append(lv_tips[l["level"]])
+    for l in links:                                    # right: the category nodes of each level
+        lv, c, v = levels[l["level"]], l["cat"], l["value"]
+        node_labels.append(f"{labels[c]} {v:.1f}" if v >= 0.04 * lv["rate_classified"] else "")
+        node_colors.append(T.CATEGORY[c])
+        tips.append(f"<b>{labels[c]}</b>, רמה {lv['label']}<br>{v:.2f} רשומות לכל 1,000 תושבים בערים של הרמה"
+                    f"<br>{v / lv['rate_classified'] * 100:.1f}% מהרשומות המסווגות ברמה")
+    xs, ys, centres = sankey_positions(levels, links, SANKEY_HEIGHT - 32, SANKEY_PAD)
     trace = {
-        "type": "sankey", "arrangement": "snap", "valueformat": ".2f", "valuesuffix": " לכל 1,000",
-        "node": {"label": node_labels, "color": node_colors, "pad": 6, "thickness": 16, "line": {"color": T.SURFACE, "width": 1},
-                 "customdata": tips, "hovertemplate": "%{customdata}<extra></extra>"},
+        "type": "sankey", "arrangement": "fixed", "valueformat": ".2f", "valuesuffix": " לכל 1,000",
+        "node": {"label": node_labels, "color": node_colors, "pad": SANKEY_PAD, "thickness": 16, "line": {"width": 0},   # no outline: a width per node shifts plotly's labels, and Streamlit's plotly.js ignores a colour per node
+                 "x": xs, "y": ys, "customdata": tips, "hovertemplate": "%{customdata}<extra></extra>"},
         "link": {"source": [l["source"] for l in links], "target": [l["target"] for l in links], "value": [l["value"] for l in links],
                  "color": [rgba(T.CATEGORY[l["cat"]], 0.42) for l in links],
                  "customdata": [[levels[l["level"]]["label"], labels[l["cat"]]] for l in links],
                  "hovertemplate": "רמה %{customdata[0]} → %{customdata[1]}<br>%{value:.2f} רשומות לכל 1,000 תושבים בערים של הרמה<extra></extra>"},
     }
-    return {"data": [trace], "layout": T.base_layout(560, margin={"l": 16, "r": 16, "t": 16, "b": 16})}
+    notes = [{"xref": "paper", "yref": "paper", "x": 0, "xshift": 22, "xanchor": "left", "y": 1 - centres[lv["level"]], "yanchor": "middle",
+              "text": f"<b>{var_label}: {lv['label']}</b> · {lv['rate_classified']:.1f}", "showarrow": False,
+              "font": {"size": 12, "color": T.INK}, "bgcolor": "rgba(255,255,255,0.75)", "borderpad": 2}
+             for lv in levels if lv["level"] in centres]
+    layout = T.base_layout(SANKEY_HEIGHT, margin={"l": 16, "r": 16, "t": 16, "b": 16})
+    layout["annotations"] = notes
+    return {"data": [trace], "layout": layout}
+
+
+SANKEY_HEIGHT, SANKEY_PAD = 560, 6
+
+
+def sankey_positions(levels, links, height, pad):
+    """Fixed node positions (centres, as fractions of the plot height) for sankey(). plotly.js sizes the nodes
+    itself, by d3-sankey's rule: ky = (height - (n - 1) x pad) / total, n = nodes in the longest column, total = the
+    column's value; both columns here have K nodes and the same total. The positions only place those heights:
+    right, each level's category nodes with half a pad between them and the spare room as two wide gaps between the
+    levels; left, the pieces of each level's bar stacked with no gap, centred on the level's band. Returns xs, ys and
+    the centre of each level's band (for its label)."""
+    K = len(links)
+    total = sum(l["value"] for l in links) or 1.0
+    py = min(pad, height / max(K - 1, 1))
+    ky = (height - (K - 1) * py) / total
+    bands = [[l for l in links if l["level"] == lv["level"]] for lv in levels]
+    bands = [b for b in bands if b]
+    inner = py / 2
+    spare = height - total * ky - sum((len(b) - 1) * inner for b in bands)
+    gap = spare / (len(bands) - 1) if len(bands) > 1 else 0.0
+    left, right, centres, y = {}, {}, {}, 0.0
+    for b in bands:
+        start = y
+        for l in b:
+            h = l["value"] * ky
+            right[l["source"]] = y + h / 2
+            y += h + inner
+        y -= inner
+        mid = (start + y) / 2
+        centres[b[0]["level"]] = mid / height
+        z = mid - sum(l["value"] for l in b) * ky / 2     # the bar: same heights, no gaps, centred on the band
+        for l in b:
+            h = l["value"] * ky
+            left[l["source"]] = z + h / 2
+            z += h
+        y += gap
+    clamp = lambda v: min(max(v / height, 0.001), 0.999)
+    ys = [clamp(left[l["source"]]) for l in links] + [clamp(right[l["source"]]) for l in links]
+    return [0.001] * K + [0.999] * K, ys, centres
 
 
 def scatter(df, x, x_label, y_get, y_label, count_get, x_fmt=",.0f"):
@@ -84,7 +135,7 @@ def scatter(df, x, x_label, y_get, y_label, count_get, x_fmt=",.0f"):
         data.append({"type": "scatter", "mode": "lines", "x": xs, "y": [fit["a"] + fit["b"] * v for v in xs], "name": "קו מגמה",
                      "line": {"color": T.EVENT, "width": 2, "dash": "dash"}, "hoverinfo": "skip"})
         lay["annotations"] = [{"xref": "paper", "yref": "paper", "x": 1, "y": 1.04, "xanchor": "right", "showarrow": False,
-                               "text": f"קו ריבועים פחותים: R² = {fit['r2']:.2f}, מתאם {fit['r']:+.2f}, {fit['n']} רשויות",
+                               "text": T.rtl("קו ריבועים פחותים: " + T.ltr("R² = %.2f" % fit["r2"]) + ", מתאם " + T.ltr("%+.2f" % fit["r"]) + ", %d רשויות" % fit["n"]),
                                "font": {"size": 12, "color": T.INK2}}]
     return {"data": data, "layout": lay}, fit
 
@@ -109,7 +160,9 @@ def ses_composition(comp, cats, labels):
                      "hovertemplate": "<b>אשכול %{x}</b><br>" + labels[c] + ": %{y:.1f}% מהרשומות המסווגות<extra></extra>"})
     lay = T.base_layout(560, barmode="stack", bargap=0.18,
                         xaxis=T.axis("אשכול חברתי־כלכלי (1 = הנמוך ביותר), מדד 2021", anchor="y2", type="category"),
-                        yaxis=T.axis("שיעור לכל 1,000", domain=[0.66, 1.0], rangemode="tozero"),
+                        # room above the highest interval for the "n authorities" labels (they were cut off, 8.12)
+                        yaxis=T.axis("שיעור לכל 1,000", domain=[0.66, 1.0],
+                                     range=[0, max([h + r for h, r in zip(ci_hi, comp["rate"])] or [1]) * 1.3]),
                         yaxis2=T.axis("הרכב (% מהרשומות המסווגות)", domain=[0.0, 0.56], range=[0, 100], ticksuffix="%"),
                         legend={"orientation": "h", "yanchor": "top", "y": -0.16, "xanchor": "right", "x": 1, "font": {"size": 12}, "traceorder": "normal"})
     lay["margin"] = {"l": 64, "r": 24, "t": 36, "b": 110}

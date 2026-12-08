@@ -7,3 +7,5 @@ venv/
 data/raw/police/*.csv
 *.tmp
 .DS_Store
+# browser check: the step-by-step screenshots are regenerated on every run; the page screenshots and report.md are kept
+tests/screenshots/*_desktop_*.png

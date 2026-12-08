@@ -24,7 +24,7 @@ NESTED = {
     "error_y": {"type", "symmetric", "array", "arrayminus", "color", "thickness", "width", "visible"},
     "box": {"visible", "width", "fillcolor", "line"},
     "meanline": {"visible", "color", "width"},
-    "colorbar": {"title", "thickness", "len", "tickvals", "ticktext", "ticksuffix", "x", "y", "xanchor", "outlinewidth"},
+    "colorbar": {"title", "thickness", "len", "tickvals", "ticktext", "ticksuffix", "x", "y", "xanchor", "yanchor", "orientation", "outlinewidth"},
     "node": {"label", "color", "pad", "thickness", "line", "customdata", "hovertemplate", "x", "y", "align"},
     "link": {"source", "target", "value", "color", "customdata", "hovertemplate", "label"},
     "textfont": {"family", "size", "color", "weight"},
@@ -38,9 +38,9 @@ AXIS = {"title", "gridcolor", "linecolor", "zeroline", "zerolinecolor", "tickfon
         "domain", "anchor", "categoryorder", "categoryarray", "ticksuffix", "showgrid", "autorange", "side", "tickangle", "showticklabels", "tickformat",
         "matches", "dtick", "showline", "mirror", "fixedrange", "ticks"}
 LEGEND = {"orientation", "yanchor", "y", "xanchor", "x", "font", "bgcolor", "bordercolor", "borderwidth", "traceorder", "title"}
-ANNOTATION = {"x", "y", "xref", "yref", "text", "showarrow", "xanchor", "yanchor", "font", "align", "bgcolor"}
+ANNOTATION = {"x", "y", "xref", "yref", "text", "showarrow", "xanchor", "yanchor", "font", "align", "bgcolor", "xshift", "yshift", "borderpad"}
 SHAPE = {"type", "xref", "yref", "x0", "x1", "y0", "y1", "line", "fillcolor", "layer", "opacity"}
-MAP = {"style", "center", "zoom", "bearing", "pitch", "bounds"}
+MAP = {"style", "center", "zoom", "bearing", "pitch", "bounds", "layers"}
 MARGIN = {"l", "r", "t", "b", "pad", "autoexpand"}
 ENUMS = {
     "mode": re.compile(r"^(lines|markers|text)(\+(lines|markers|text))*$|^none$"),
@@ -69,9 +69,29 @@ def _nested(obj, where, errors):
             _nested(v, f"{where}.{k}", errors)
 
 
+_NUMLIKE = re.compile(r"^\s*['\"%,$#\s]*[-+]?\d[\d,]*(\.\d+)?['\"%,$#\s]*$")
+
+
+def _numeric_labels(errors, fig):
+    """Text labels that Plotly would read as numbers ("'21", "3", "1,000") put the trace on a numeric axis unless the
+    axis is a category axis; shapes or annotations placed by position then land somewhere else (8.12)."""
+    lay = fig.get("layout", {})
+    for i, tr in enumerate(fig.get("data", [])):
+        if tr.get("type") not in ("scatter", "bar", "heatmap", "box", "violin"):
+            continue
+        for axis in ("x", "y"):
+            vals = [v for v in (tr.get(axis) or []) if v is not None] if isinstance(tr.get(axis), (list, tuple)) else []
+            if vals and all(isinstance(v, str) for v in vals) and all(_NUMLIKE.match(v) for v in vals):
+                ref = tr.get(axis + "axis", axis)
+                name = axis + "axis" + ref[1:]
+                if (lay.get(name) or {}).get("type") != "category":
+                    errors.append(f"trace {i}: {axis} labels look like numbers ({vals[:3]}) but {name} is not type 'category'")
+
+
 def check(fig):
     """Return a list of problems (empty = valid as far as this schema knows)."""
     errors = []
+    _numeric_labels(errors, fig)
     if set(fig) - {"data", "layout"}:
         errors.append(f"figure: unknown keys {set(fig) - {'data', 'layout'}}")
     for i, tr in enumerate(fig.get("data", [])):

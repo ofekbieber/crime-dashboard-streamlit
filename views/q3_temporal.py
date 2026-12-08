@@ -59,7 +59,7 @@ tab_a, tab_b, tab_c = st.tabs(["א · דפוסים רבעוניים", "ב · 7 �
 with tab_a:
     ui.section("האם אותו רבעון חוזר על עצמו?", "האם לכל רבעון יש הרכב עבירות אופייני שחוזר בכל השנים, ומה מבדיל בין הרבעונים?")
     a1, a2 = st.columns([3, 2])
-    years = a1.multiselect("שנים בהשוואה (לפחות 3)", YEARS, default=YEARS, key="q3_years")
+    years = a1.multiselect("שנים בהשוואה (לפחות 3)", YEARS, default=YEARS, key="q3_years", placeholder="בחרו לפחות 3 שנים")
     if len(years) < 3:
         st.warning("צריך לפחות שלוש שנים; מוצגות כל השנים.")
         years = YEARS
@@ -86,7 +86,12 @@ with tab_a:
     pb = b2.selectbox("רבעון ב", range(len(pp)), index=default_b, format_func=lambda k: labels_pp[k], key="q3_pb")
     ui.unit("כל משבצת משווה את הרכב העבירות בשני רבעונים: איזה חלק מהעבירות זז לאותו כיוון בשניהם. 50% = כמו הטלת מטבע; ירוק: דומים, כתום: שונים. מסגרת: הזוג שנבחר להסבר.")
     if view == "אותו רבעון":
-        ui.chart(C.block_matrices(pp, A, rec, list(years), hot=(pp[pa]["i"], pp[pb]["i"])), key="q3_blocks")
+        # one chart per quarter in four columns: side by side on a wide screen, one under another on a phone;
+        # the first column is on the right (right-to-left page), so Q1 is on the right as before
+        for b, col in enumerate(st.columns(4)):
+            with col:
+                ui.chart(C.block_matrix(pp, A, rec[b], b, hot=(pp[pa]["i"], pp[pb]["i"])), key=f"q3_block_{b + 1}")
+        ui.color_key("התאמת כיוון", T.diverging_scale(), ["0%", "25%", "50%", "75%", "100%"])
     else:
         ui.chart(C.full_matrix(pp, A), key="q3_full")
     vt = " · ".join(f"Q{r['q']}: ממוצע {r['obs'] * 100:.0f}%, 95% מהערבובים {r['lo'] * 100:.0f}–{r['hi'] * 100:.0f}%, p={r['p']:.3f}" for r in rec)
@@ -109,7 +114,14 @@ with tab_a:
     ui.unit("לכל אופי עבירה: כמה החלק שלו מכלל העבירות ברבעון גבוה או נמוך מהרגיל של אותה שנה. נקודה לכל שנה; הקו האנכי = החציון (כהה: כל השנים באותו צד). "
             "מעוין = שנה חריגה, ריבוע = שבירת דפוס, נקודה חלולה = רבעון ארעי.")
     prov = {p["i"] for p in P if p["provisional"]}
-    ui.chart(C.quarter_panels(F, profc, list(years), hl, prov), key="q3_panels")
+    lo_r, hi_r = C.quarter_range(profc)
+    for b, col in enumerate(st.columns(4)):
+        with col:
+            ui.chart(C.quarter_panel(F, profc, list(years), b, lo_r, hi_r, hl, prov), key=f"q3_panel_{b + 1}")
+    shown = list(years) if hl == "flags" else [hl]
+    ui.legend([(f'<span style="display:inline-block;width:3px;height:14px;background:{T.INK}"></span>', "חציון השנים (כהה: דפוס קבוע)")]
+              + [(ui.chip(T.year_color(y, list(years))), str(y)) for y in shown]
+              + [(ui.chip(T.MUTED), "שאר השנים" if hl != "flags" else "שנה בלי חריגה")])
     ui.note(f"חריג: מרחק מהחציון של שאר השנים בין 5% הגדולים בגרף (מעל {F['unusualAt'] * 100:.0f}%). שבירה: שאר השנים באותו צד, והשנה הזו בצד השני או קרובה לרגיל (עד {F['noise'] * 100:.0f}%).")
 
 # ---------------------------------------------------------------- B
@@ -128,7 +140,7 @@ with tab_b:
                "זה תיאור של מה שקרה סביב האירוע, לא הוכחה שהוא גרם לו.")
     c1, c2 = st.columns([1, 3])
     level = c1.radio("כל בועה היא", ["סוג עבירה", "אופי עבירה"], horizontal=True, key="q3_level")
-    shown = c2.multiselect("אילו קטגוריות להציג (ריק = הכול)", [c["id"] for c in CATS], format_func=LAB.get, key="q3_cats")
+    shown = c2.multiselect("אילו קטגוריות להציג (ריק = הכול)", [c["id"] for c in CATS], format_func=LAB.get, key="q3_cats", placeholder="כל הקטגוריות")
     is_shown = lambda cid: not shown or cid in shown
     after = P[e + 1:e + 1 + tot["nAfter"]]
     after_label = (after[0]["label"] + ("–" + after[-1]["label"] if len(after) > 1 else "")) if after else "הרבעונים שאחרי"
@@ -143,7 +155,7 @@ with tab_b:
         items = [{"id": r["id"], "label": r["label"], "x": r["w"]["shock"], "y": r["w"]["persist"], "size": r["w"]["base"], "cat": r["cat"],
                   "faint": r["w"]["cls"] == "within", "hollow": r["w"]["small"],
                   "tip": tip(r["label"], LAB.get(r["cat"], "אחר"), r["w"],
-                             (f"<br>חלק מכלל התיקים: {r['expShare']:.2f}% → {r['share']:.2f}% ({r['pp']:+.2f} נק׳)" if r["share"] is not None else "") +
+                             (f"<br>חלק מכלל התיקים: {r['expShare']:.2f}% → {r['share']:.2f}% ({T.ltr('%+.2f' % r['pp'])} נק׳)" if r["share"] is not None else "") +
                              (f"<br>{r['none']:,} מהתיקים נרשמו בלי מחוז משטרה" if r["none"] else ""))} for r in valid]
         frame = [(d["x"], d["y"]) for d in items]
         max_size = max(r["w"]["base"] for r in rows)
@@ -195,6 +207,6 @@ with tab_c:
             t = tr[ent.id]
             m = sum(ent.records[p["i"]] for p in firm) / len(firm)
             with col:
-                st.markdown(f"**{ent.label}**  \n{C.change_text(t['change'])} · {LAB.get(ent.category, 'אחר')} · {(t['yearly']) * 100:+.0f}% בשנה")
+                st.markdown(f"**{ent.label}**  \n{C.change_text(t['change'])} · {LAB.get(ent.category, 'אחר')} · {T.ltr('%+.0f%%' % (t['yearly'] * 100))} בשנה")
                 ui.chart(C.trend_panel(ent.label, P, [100 * v / m for v in ent.records], [100 * v / m for v in t["fit"]], banned, ent.records, t["fit"]), key=f"q3_tr_{ent.id}")
     st.caption("מגמה ברישום יכולה לשקף שינוי באכיפה, בדיווח או בסיווג, ולא רק שינוי בהתנהגות. רצח (301) לא מוצג: הקו שלו נשלט על ידי רבעון חריג אחד.")

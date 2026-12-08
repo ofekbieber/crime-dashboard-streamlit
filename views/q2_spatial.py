@@ -19,8 +19,8 @@ c1, c2, c3, c4 = ui.filter_bar(4)
 cat = c1.selectbox("אופי עבירה (לכינורות)", CATS, index=CATS.index("property"), format_func=LAB.get, key="q2_cat")
 min_pop = c2.selectbox("גודל אוכלוסייה", [0, 2000, 5000, 10000, 20000, 50000], format_func=lambda v: "כל הרשויות" if v == 0 else f"לפחות {v:,} תושבים", key="q2_minpop",
                        help="ברשות קטנה כמה עבירות משנות את השיעור במידה רבה. כבוי כברירת מחדל; כתוב כמה רשויות הוסתרו.")
-K = c3.select_slider("מספר אשכולות (K)", options=[2, 3, 4, 5, 6], value=3, key="q2_k", help="ברירת המחדל 3: החלוקה היציבה ביותר, בלי אשכול של רשות אחת.")
-search = c4.multiselect("חיפוש רשות במפה", sorted(A["name"]), key="q2_search")
+K = c3.radio("מספר אשכולות (K)", [2, 3, 4, 5, 6], index=1, horizontal=True, key="q2_k", help="ברירת המחדל 3: החלוקה היציבה ביותר, בלי אשכול של רשות אחת.")
+search = c4.multiselect("חיפוש רשות במפה", sorted(A["name"]), key="q2_search", placeholder="הקלידו שם רשות")
 
 V = A[A["population"] >= min_pop]
 hidden = len(A) - len(V)
@@ -70,7 +70,7 @@ with tab_b:
         ui.unit("צבע = אשכול הרכב הפשיעה (ראו הטבלה למטה). טבעת כהה = רשות חריגה. לחיצה על פריט במקרא מסתירה או מציגה אותו.")
     ui.chart(fig, key="q2_map")
     ui.note("כל רשות מוצגת כנקודה אחת: מרכז היישוב או משרדי המועצה. <b>נווה מדבר</b> מוצגת במיקום של ביר הדאג', היישוב הגדול שלה; הנקודה מייצגת את המועצה לצורך ההצגה ולא את כל שטח השיפוט. "
-            f"המיקום של {len(meta['coords_corrected'])} רשויות תוקן לפי מקורות מתועדים (data/reference/coordinate_corrections.json). אריחי המפה (Carto/OpenStreetMap) חינמיים ונטענים מהאינטרנט.")
+            f"המיקום של {len(meta['coords_corrected'])} רשויות תוקן לפי מקורות מתועדים (data/reference/coordinate_corrections.json). רקע המפה (CARTO/OpenStreetMap) חינמי ונטען מהאינטרנט; אם הוא לא נטען, הרקע נשאר לבן והנקודות מוצגות כרגיל.")
 
     # ---- cluster profiles
     st.markdown("#### מה מאפיין כל אשכול")
@@ -85,12 +85,13 @@ with tab_b:
     ui.table(tbl[["אשכול", "רשויות", "מאפיין בולט (חלק ממוצע; פי כמה מהממוצע)", "נמוך במיוחד", "שיעור ממוצע לכל 1,000", "שיעור משוקלל", "צפיפות ממוצעת", "חברי אשכול קטן"]], key="q2_prof")
     if outl:
         ui.note("<b>רשויות חריגות</b> (נשארות בחישוב, רק מסומנות): " + "; ".join(
-            f"{NAMES[k]} ({'אשכול של פחות מ-3 רשויות' if k in info['tiny'] else 'רחוקה מאוד ממרכז האשכול שלה'}, ציון מרחק {info['robust_z'][k]:.1f})" for k in sorted(outl, key=lambda k: -info["robust_z"][k])) +
+            (f"{NAMES[k]} (באשכול של פחות מ-3 רשויות)" if k in info['tiny'] else
+             f"{NAMES[k]} (רחוקה מאוד ממרכז האשכול שלה, ציון מרחק {T.ltr('%.1f' % info['robust_z'][k])})") for k in sorted(outl, key=lambda k: -info["robust_z"][k])) +
             ". אשכול: ב-2023 נרשמו בה מאות רשומות ביטחון, מרמה ועבירות נגד אדם מאירועי 7 באוקטובר.")
 
     # ---- PCA views
     st.markdown("#### מבנה האשכולות בשני ממדים")
-    sk = st.select_slider("מספר אשכולות חברתיים־כלכליים", options=[2, 3, 4, 5, 6], value=K, key="q2_sk")
+    sk = st.radio("מספר אשכולות חברתיים־כלכליים", [2, 3, 4, 5, 6], index=K - 2, horizontal=True, key="q2_sk")
     sinfo = CL["socio"]["by_k"][str(sk)]
     slabels = {k: int(v) for k, v in sinfo["labels"].items()}
     p1, p2 = st.columns(2)

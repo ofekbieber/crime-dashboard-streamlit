@@ -1,17 +1,28 @@
 """
 charts/q2.py — the figures of research question 2, as Plotly figure dictionaries.
-The map uses Plotly's MapLibre map (trace type "scattermap") on free Carto/OpenStreetMap tiles: no token, no paid
-service. Without internet access the tiles do not load, but the points, colours and hover still work.
+The map uses Plotly's MapLibre map (trace type "scattermap") on free CARTO/OpenStreetMap tiles: no token, no paid
+service. The tiles are a layer under a built-in blank style (MAP_STYLE, MAP_LAYERS), so when the viewer's network cannot
+reach the tile server the background stays white but the points, colours, legend and hover still work. (With CARTO's
+own style, "carto-positron", a blocked style file left the whole map empty: found in the browser check, 8.12.)
 """
 from __future__ import annotations
 
 import math
+import os
 
 import numpy as np
 
 from .. import theme as T
 from ..metrics import DENSITY_GROUPS, poisson_ci
 from .q1 import rgba
+
+# Background map: a blank style that needs no network, and CARTO's light raster tiles as a layer below the points,
+# loaded by the viewer's browser. CRIMEVIZ_MAP_TILES=off leaves the tiles out (points on white).
+MAP_STYLE = "white-bg"
+MAP_TILES = "https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"
+MAP_LAYERS = [] if os.environ.get("CRIMEVIZ_MAP_TILES", "on").lower() == "off" else [
+    {"sourcetype": "raster", "source": [MAP_TILES], "below": "traces",
+     "sourceattribution": "© OpenStreetMap contributors © CARTO"}]
 
 GROUP_COLORS = {"low": "#0068c9", "mid": "#83c9ff", "high": "#ff2b2b"}   # part 2's colours for the density groups
 
@@ -84,7 +95,7 @@ def map_figure(df, color_by, k=None, highlight=(), outliers=(), hidden_groups=()
                            "marker": {"size": size(g["population"]), "color": T.cluster_color(c), "opacity": 0.88}, "customdata": cd, "hovertemplate": ht,
                            "visible": "legendonly" if f"c{int(c)}" in hidden_groups else True})
     lay = T.base_layout(640, margin={"l": 0, "r": 0, "t": 8, "b": 0},
-                        map={"style": "carto-positron", "center": {"lat": 31.55, "lon": 34.95}, "zoom": 6.4},
+                        map={"style": MAP_STYLE, "layers": MAP_LAYERS, "center": {"lat": 31.55, "lon": 34.95}, "zoom": 6.4},
                         legend={"orientation": "v", "yanchor": "top", "y": 0.98, "xanchor": "right", "x": 0.99, "bgcolor": "rgba(255,255,255,0.85)",
                                 "bordercolor": T.LINE, "borderwidth": 1, "font": {"size": 12}})
     lay.pop("xaxis"), lay.pop("yaxis")

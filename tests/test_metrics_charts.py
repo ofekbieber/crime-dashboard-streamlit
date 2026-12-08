@@ -44,19 +44,26 @@ def test_level_rates_and_sankey_conserve():
         assert sum(l["rate_" + c] for c in CATS) == pytest.approx(l["rate_classified"])
         assert l["rate_classified"] + l["rate_other"] == pytest.approx(l["rate_total"])
     links = Mx.sankey_flows(lv, CATS)
-    # every flow and node has the denominator of one level: each level's flows add up to its node, and every
-    # character node receives exactly one flow, so no node adds rates of different populations
+    # every flow and node has the denominator of one level: each level's flows add up to its bar, and every node
+    # (a piece of a level bar on the left, a character node on the right) has exactly one flow, so no node adds
+    # rates of different populations
+    K = len(links)
     for l in lv:
-        assert sum(k["value"] for k in links if k["source"] == l["level"]) == pytest.approx(l["rate_classified"])
-    targets = [k["target"] for k in links]
-    assert len(targets) == len(set(targets))
+        assert sum(k["value"] for k in links if k["level"] == l["level"]) == pytest.approx(l["rate_classified"])
+    assert [k["source"] for k in links] == list(range(K)) and [k["target"] for k in links] == list(range(K, 2 * K))
     for k in links:
-        g = S[S["name"].isin(lv[k["source"]]["cities"])]
-        assert k["value"] == pytest.approx(g["n_" + k["cat"]].sum() / g["population"].sum() * 1000)
+        g = S[S["name"].isin(lv[k["level"]]["cities"])]
+        assert k["value"] == pytest.approx(g["n_" + k["cat"]].sum() / g["population"].sum() * 1000) and k["value"] > 0
     assert not any(k["cat"] == "other" for k in links)
     fig = C1.sankey(lv, links, CATS, LAB, "x")
     tr = fig["data"][0]
-    assert tr["link"]["value"] == [k["value"] for k in links] and len(tr["node"]["label"]) == 3 + 3 * len(CATS)
+    assert tr["link"]["value"] == [k["value"] for k in links] and len(tr["node"]["label"]) == 2 * K
+    # fixed positions: left pieces of a level are contiguous and in category order; the right nodes do not overlap
+    xs, ys, centres = C1.sankey_positions(lv, links, C1.SANKEY_HEIGHT - 32, C1.SANKEY_PAD)
+    c = [centres[i] for i in range(3)]
+    assert tr["node"]["x"] == xs and tr["node"]["y"] == ys and c == sorted(c)
+    assert ys[K:] == sorted(ys[K:]) and ys[:K] == sorted(ys[:K])
+    assert [a["text"].split("·")[1].strip() for a in fig["layout"]["annotations"]] == [f"{l['rate_classified']:.1f}" for l in lv]
     # the weighted rates of the check made on 7.12 (2024, safety): low 49.5, middle 33.8, high 45.4 (all records)
     assert [round(l["rate_total"], 1) for l in lv] == [49.5, 33.8, 45.4]
 

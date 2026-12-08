@@ -11,3 +11,7 @@ runOnSave = false
 
 [browser]
 gatherUsageStats = false
+
+[client]
+# hide the developer menu and the "Deploy" button for visitors (both are English-only and not part of the dashboard)
+toolbarMode = "viewer"

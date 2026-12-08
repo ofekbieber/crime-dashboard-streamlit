@@ -44,6 +44,20 @@ def chip(color):
     return f'<span class="cv-chip" style="background:{color}"></span>'
 
 
+def color_key(title, scale, ticks):
+    """A colour key shared by several small charts, drawn once under them: a gradient bar with its ticks.
+    scale: Plotly colour scale [[0, colour], ..., [1, colour]]; ticks: labels spread evenly from left to right."""
+    stops = ", ".join(f"{c} {p * 100:.0f}%" for p, c in scale)
+    tick_html = "".join(f"<span>{html.escape(t)}</span>" for t in ticks)
+    st.markdown(f'<div class="cv-key"><b>{html.escape(title)}</b><div class="cv-key-bar"><div style="background: linear-gradient(to right, {stops})"></div>'
+                f'<div class="cv-key-ticks">{tick_html}</div></div></div>', unsafe_allow_html=True)
+
+
+def legend(items):
+    """A legend shared by several small charts: items = [(html of the mark, label)]."""
+    st.markdown('<div class="cv-legend">' + "".join(f'<span>{mark}{html.escape(label)}</span>' for mark, label in items) + "</div>", unsafe_allow_html=True)
+
+
 def _stretch_kwargs(fn):
     """width="stretch" on Streamlit versions that have it, use_container_width=True on older ones."""
     try:

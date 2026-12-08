@@ -63,6 +63,12 @@ def slider(label, min_value=None, max_value=None, value=None, step=None, key=Non
     return _choice(key, value)
 
 
+def number_input(label, min_value=None, max_value=None, value=None, step=None, key=None, help=None, **kw):
+    v = _choice(key, value)
+    assert (min_value is None or v >= min_value) and (max_value is None or v <= max_value), (key, v)
+    return v
+
+
 def select_slider(label, options=(), value=None, key=None, help=None, **kw):
     v = _choice(key, value if value is not None else list(options)[0])
     assert v in list(options), (key, v)
@@ -163,7 +169,7 @@ def _build():
     m = types.ModuleType("streamlit")
     for name in ["markdown", "title", "subheader", "caption", "write", "info", "error", "success", "code", "header", "text"]:
         setattr(m, name, _text)
-    for f in [selectbox, multiselect, slider, select_slider, radio, toggle, plotly_chart, dataframe, columns, tabs, expander, container,
+    for f in [selectbox, multiselect, slider, select_slider, number_input, radio, toggle, plotly_chart, dataframe, columns, tabs, expander, container,
               stop, warning, page_link, navigation]:
         setattr(m, f.__name__, f)
     m.set_page_config = lambda **kw: None

@@ -51,7 +51,9 @@ def test_category_charts_show_exactly_the_seven():
     assert set(comp) == LABELS and len(comp) == 7
     rec = run_page("q1_socioeconomic.py")
     sk = [c["fig"] for c in rec.charts if c["key"] == "q1_sankey"][0]["data"][0]
-    assert len(sk["node"]["label"]) == 3 + 3 * 7 and not any("מסווג" in l or l.startswith("אחר") for l in sk["node"]["label"])
+    cats_drawn = {c for c in sk["link"]["customdata"] for c in [c[1]]}
+    assert cats_drawn <= LABELS and len(sk["node"]["label"]) == 2 * len(sk["link"]["value"])
+    assert not any("מסווג" in l or l.startswith("אחר") for l in sk["node"]["label"])
 
 
 def test_residual_only_as_an_offence_type_in_question_3():
