@@ -29,7 +29,7 @@ docs/                      DATA.md (מקורות ונוסחאות), CHANGELOG.md
 
 ## הרצה על מחשב Windows
 
-1. **Python:** מתקינים Python 3.12 מ-[python.org](https://www.python.org/downloads/). במסך הראשון של ההתקנה מסמנים **Add python.exe to PATH**.
+1. **Python:** מתקינים Python 3.12 (או 3.13) מ-[python.org](https://www.python.org/downloads/). גרסה 3.11 ומטה לא מתאימה לגרסאות שב-`requirements.txt`. במסך הראשון של ההתקנה מסמנים **Add python.exe to PATH**.
 2. **הורדת הפרויקט:** מחלצים את קובץ ה-ZIP לתיקייה, למשל `C:\crime-dashboard`.
 3. **פתיחת שורת פקודה בתיקייה:** פותחים את התיקייה בסייר הקבצים, כותבים `cmd` בשורת הכתובת ולוחצים Enter.
 4. **סביבה וספריות** (פעם אחת):
