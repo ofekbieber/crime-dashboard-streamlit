@@ -2,7 +2,7 @@
 
 השירות חינמי, ומריץ את הדאשבורד ישירות מתוך מאגר GitHub.
 
-**מצב (8.12):** הפרויקט במאגר GitHub [ofekbieber/crime-dashboard-streamlit](https://github.com/ofekbieber/crime-dashboard-streamlit), ענף `main`. לבינתיים הוחלט שהכול יישאר פרטי ומקומי: המאגר הופך לפרטי, והדאשבורד לא מפורסם ב-Streamlit, אלא רץ על המחשב (`run_windows.bat`, ראו README). השלבים כאן נשארים לפרסום בעתיד.
+**מצב (8.12):** הפרויקט במאגר GitHub [ofekbieber/crime-dashboard-streamlit](https://github.com/ofekbieber/crime-dashboard-streamlit), ענף `main`. לבינתיים הכול פרטי ומקומי: המאגר פרטי, האפליקציה שנוצרה ב-Streamlit Community Cloud נמחקה, והדאשבורד רץ על המחשב (`run_windows.bat`, ראו README). השלבים כאן נשארים לפרסום בעתיד.
 
 ## 1. העלאה ל-GitHub
 1. **חשבון:** אם אין, נרשמים ב-[github.com](https://github.com).
