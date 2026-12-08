@@ -28,7 +28,7 @@ with tab1:
                      "סוגים": len(lst), "% מהעבירות (2021–2025)": round(100 * sum(total[t.id] for t in lst) / allrec, 1)})
     ui.table(pd.DataFrame(rows), key="about_cats")
     other = [t for t in types if t.category == "other"]
-    st.caption("לא משויכים לאף קטגוריה (מוצגים כ\"אחר\" ונספרים בסך הכול): " + (", ".join(f"{t.code} {t.name}" for t in other) or "אין") +
+    st.caption("לא משויכים לאף קטגוריה, ואינם קטגוריה שמינית: נספרים בכל הסכומים הכוללים, לא נכללים בהרכב ובסדרות של הקטגוריות, ובשאלה 3 מופיעים כסוג עבירה בצבע אפור עם התווית \"לא מסווג\": " + (", ".join(f"{t.code} {t.name}" for t in other) or "אין") +
                ". שגיאות הזנה (קבוצה -1) וסעיפי הגדרה (1300) אינם עבירה ואינם נספרים בשום חלק.")
     with st.expander("כל סוגי העבירה ושיוכם"):
         lab = data.category_labels()

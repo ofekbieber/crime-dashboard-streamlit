@@ -149,7 +149,7 @@ def bubbles(items, frame, quad_labels, x_title, y_title, cat_labels, max_size, n
         g = [d for d in items if d["cat"] == cat]
         color = T.CATEGORY.get(cat, T.CATEGORY["other"])
         data.append({
-            "type": "scatter", "mode": "markers+text", "name": cat_labels.get(cat, "אחר"), "x": [d["x"] for d in g], "y": [d["y"] for d in g],
+            "type": "scatter", "mode": "markers+text", "name": cat_labels.get(cat, cat_labels.get("other", "לא מסווג")), "x": [d["x"] for d in g], "y": [d["y"] for d in g],
             "text": [d["label"] if d["id"] in label_ids else "" for d in g], "textposition": "top center", "textfont": {"size": 11, "color": T.INK},
             "marker": {"size": [max(d["size"], 1) for d in g], "sizemode": "area", "sizeref": sizeref, "sizemin": 4,
                        "color": [("rgba(0,0,0,0)" if d["hollow"] else rgba(color, 0.28 if d["faint"] else 0.78)) for d in g],

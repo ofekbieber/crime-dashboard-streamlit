@@ -41,20 +41,31 @@ def test_level_rates_and_sankey_conserve():
     for l in lv:
         g = S[S["name"].isin(l["cities"])]
         assert l["rate_total"] == pytest.approx(g["offences"].sum() / g["population"].sum() * 1000)
-        assert sum(l["rate_" + c] for c in CATS + ["other"]) == pytest.approx(l["rate_total"])
+        assert sum(l["rate_" + c] for c in CATS) == pytest.approx(l["rate_classified"])
+        assert l["rate_classified"] + l["rate_other"] == pytest.approx(l["rate_total"])
     links = Mx.sankey_flows(lv, CATS)
+    # every flow and node has the denominator of one level: each level's flows add up to its node, and every
+    # character node receives exactly one flow, so no node adds rates of different populations
     for l in lv:
-        assert sum(k["value"] for k in links if k["source"] == l["level"]) == pytest.approx(l["rate_total"])
+        assert sum(k["value"] for k in links if k["source"] == l["level"]) == pytest.approx(l["rate_classified"])
+    targets = [k["target"] for k in links]
+    assert len(targets) == len(set(targets))
+    for k in links:
+        g = S[S["name"].isin(lv[k["source"]]["cities"])]
+        assert k["value"] == pytest.approx(g["n_" + k["cat"]].sum() / g["population"].sum() * 1000)
+    assert not any(k["cat"] == "other" for k in links)
     fig = C1.sankey(lv, links, CATS, LAB, "x")
-    assert fig["data"][0]["link"]["value"] == [k["value"] for k in links]
-    # the weighted rates of the check made on 7.12 (2024, safety): low 49.5, middle 33.8, high 45.4
+    tr = fig["data"][0]
+    assert tr["link"]["value"] == [k["value"] for k in links] and len(tr["node"]["label"]) == 3 + 3 * len(CATS)
+    # the weighted rates of the check made on 7.12 (2024, safety): low 49.5, middle 33.8, high 45.4 (all records)
     assert [round(l["rate_total"], 1) for l in lv] == [49.5, 33.8, 45.4]
 
 
 def test_ses_composition_adds_up_and_weights_by_population():
     comp = Mx.ses_composition(q1[q1["year"] == 2024], CATS)
-    shares = comp[[f"share_{c}" for c in CATS + ["other"]]].sum(axis=1)
-    assert np.allclose(shares, 100)
+    shares = comp[[f"share_{c}" for c in CATS]].sum(axis=1)
+    assert np.allclose(shares, 100) and "share_other" not in comp
+    assert comp["unclassified"].sum() == q1[q1["year"] == 2024]["n_other"].sum()
     for _, r in comp.iterrows():
         g = q1[(q1["year"] == 2024) & (q1["ses"] == r["ses"])]
         assert r["rate"] == pytest.approx(g["offences"].sum() / g["population"].sum() * 1000) and r["n"] == len(g)

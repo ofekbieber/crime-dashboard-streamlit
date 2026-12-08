@@ -1,0 +1,62 @@
+"""One classification in every part: exactly seven categories, the same in the data of all three questions and in
+every chart that shows categories; the unclassified police group 1200 is never drawn as a category of its own."""
+import json
+import os
+import sys
+
+import pandas as pd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, ROOT)
+from test_pages import run_page  # noqa: E402
+
+CFG = json.load(open(os.path.join(ROOT, "config", "categories.json"), encoding="utf-8"))
+IDS = [c["id"] for c in CFG["categories"]]
+LABELS = {c["label"] for c in CFG["categories"]}
+q3 = json.load(open(os.path.join(ROOT, "data", "processed", "q3_quarterly.json"), encoding="utf-8"))
+
+
+def test_seven_categories_and_one_residual():
+    assert len(IDS) == 7 == len(set(IDS))
+    groups = [g for c in CFG["categories"] for g in c["groups"]]
+    types = [t for c in CFG["categories"] for t in c.get("types", [])]
+    assert len(groups) == len(set(groups)) and len(types) == len(set(types))      # no group or type in two categories
+    in_data = {g["code"] for g in q3["groups"]}
+    assert in_data - set(groups) == {"1200"}                                      # the only unclassified group
+    assert [t["code"] for t in q3["types"] if t["group"] == "1200"] == ["1200"]   # one type, "שאר עבירות"
+
+
+def test_same_categories_in_all_processed_data():
+    q1 = pd.read_csv(os.path.join(ROOT, "data", "processed", "q1_authorities.csv"))
+    q2 = pd.read_csv(os.path.join(ROOT, "data", "processed", "q2_authorities.csv"))
+    expect = ["n_" + c for c in IDS] + ["n_other"]
+    assert [c for c in q1.columns if c.startswith("n_")] == expect == [c for c in q2.columns if c.startswith("n_")]
+    assert list(q3["categoryCases"]["national"]) == IDS
+    cl = json.load(open(os.path.join(ROOT, "data", "processed", "q2_clusters.json"), encoding="utf-8"))
+    assert cl["crime"]["features"] == IDS
+
+
+def _category_traces(fig):
+    return [t["name"] for t in fig["data"] if t.get("name") in LABELS or "מסווג" in str(t.get("name", "")) or t.get("name") == "אחר"]
+
+
+def test_category_charts_show_exactly_the_seven():
+    rec = run_page("q1_socioeconomic.py", {"q1_view": "עמודות"})
+    charts = {c["key"]: c["fig"] for c in rec.charts}
+    bars = [t["x"] for t in charts["q1_levelbars"]["data"]]
+    assert all(set(x) == LABELS for x in bars)
+    comp = _category_traces(charts["q1_comp"])
+    assert set(comp) == LABELS and len(comp) == 7
+    rec = run_page("q1_socioeconomic.py")
+    sk = [c["fig"] for c in rec.charts if c["key"] == "q1_sankey"][0]["data"][0]
+    assert len(sk["node"]["label"]) == 3 + 3 * 7 and not any("מסווג" in l or l.startswith("אחר") for l in sk["node"]["label"])
+
+
+def test_residual_only_as_an_offence_type_in_question_3():
+    rec = run_page("q3_temporal.py")
+    bub = [c["fig"] for c in rec.charts if c["key"] == "q3_bubbles"][0]
+    names = [t["name"] for t in bub["data"]]
+    assert set(names) - LABELS <= {"לא מסווג (שאר עבירות)"}
+    assert not any(n == "אחר" for n in names)

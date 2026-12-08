@@ -48,16 +48,21 @@ docs/                      DATA.md (מקורות ונוסחאות), CHANGELOG.md
 הנתונים המעובדים כבר נמצאים בתיקייה `data/processed`, ולכן אין צורך בשלב נוסף.
 
 ### בניית הנתונים מחדש (לא חובה)
-1. מעתיקים את קובצי המשטרה ל-`data/raw/police/`.
-2. מריצים:
+1. מתקינים את כלי הפיתוח: `pip install -r requirements-dev.txt`.
+2. מעתיקים את קובצי המשטרה ל-`data/raw/police/`.
+3. מריצים:
    ```
    python pipeline/run_all.py
    ```
 
 ### בדיקות
 ```
+pip install -r requirements-dev.txt
 python -m pytest -q
+python -m playwright install chromium
+python tests/browser_check.py
 ```
+- `browser_check.py` מפעיל את האפליקציה, פותח כל דף בדפדפן, מפעיל מסננים, ושומר צילומי מסך ודו"ח ב-`tests/screenshots/`.
 - הבדיקות שזקוקות לקובצי המשטרה הגולמיים מדולגות אם הקבצים אינם בתיקייה.
 - מה כל בדיקה מוודאת: `tests/README.md`.
 

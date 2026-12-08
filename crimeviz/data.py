@@ -39,10 +39,13 @@ def categories():
     return cats
 
 
+UNCLASSIFIED = "לא מסווג (שאר עבירות)"   # police group 1200: counted in totals, never a category of its own
+
+
 def category_labels(with_other=True):
     lab = {c["id"]: c["label"] for c in categories()}
     if with_other:
-        lab["other"] = "אחר"
+        lab["other"] = UNCLASSIFIED
     return lab
 
 

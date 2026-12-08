@@ -34,27 +34,31 @@ def levels_bars(levels, cats, labels, var_label):
 
 
 def sankey(levels, links, cats, labels, var_label):
-    """Survey level -> offence character; widths = weighted rates per 1,000 (sankey_flows)."""
-    keys = cats + ["other"]
-    node_labels = [f"{var_label} {lv['label']} · {lv['rate_total']:.1f}" for lv in levels] + [labels[c] for c in keys]
-    node_colors = T.LEVEL[:3] + [T.CATEGORY[c] for c in keys]
-    level_tips = [f"<b>{var_label}: {lv['label']}</b><br>שיעור משוקלל: {lv['rate_total']:.1f} לכל 1,000<br>{lv['n']} ערים ({lv['population']:,} תושבים): "
-                  f"{', '.join(lv['cities'])}<br>מחוזות: {', '.join(lv['districts'])}" for lv in levels]
-    cat_tips = []
-    for c in keys:
-        vals = [lv["rate_" + c] for lv in levels]
-        cat_tips.append(f"<b>{labels[c]}</b><br>" + "<br>".join(f"{lv['label']}: {v:.2f}" for lv, v in zip(levels, vals)) +
-                        f"<br>ממוצע שלוש הרמות: {sum(vals) / 3:.2f} לכל 1,000")
+    """Survey level -> its own offence-character nodes (metrics.sankey_flows). Widths = weighted rates per 1,000
+    residents of that level's cities; one common scale for all nodes, so equal colours compare across levels."""
+    n = len(cats)
+    node_labels = [f"{var_label}: {lv['label']} · {lv['rate_classified']:.1f}" for lv in levels]
+    node_colors = list(T.LEVEL[:3])
+    tips = [f"<b>{var_label}: {lv['label']}</b><br>שבע הקטגוריות: {lv['rate_classified']:.1f} רשומות לכל 1,000 תושבים"
+            f"<br>(כולל שאר עבירות: {lv['rate_total']:.1f})<br>{lv['n']} ערים, {lv['population']:,} תושבים: {', '.join(lv['cities'])}"
+            f"<br>מחוזות: {', '.join(lv['districts'])}" for lv in levels]
+    for lv in levels:
+        for c in cats:
+            v = lv["rate_" + c]
+            node_labels.append(f"{labels[c]} {v:.1f}" if v >= 0.04 * lv["rate_classified"] else "")
+            node_colors.append(T.CATEGORY[c])
+            tips.append(f"<b>{labels[c]}</b>, רמה {lv['label']}<br>{v:.2f} רשומות לכל 1,000 תושבים בערים של הרמה"
+                        f"<br>{v / lv['rate_classified'] * 100:.1f}% מהרשומות המסווגות ברמה")
     trace = {
         "type": "sankey", "arrangement": "snap", "valueformat": ".2f", "valuesuffix": " לכל 1,000",
-        "node": {"label": node_labels, "color": node_colors, "pad": 14, "thickness": 18, "line": {"color": T.SURFACE, "width": 1},
-                 "customdata": level_tips + cat_tips, "hovertemplate": "%{customdata}<extra></extra>"},
+        "node": {"label": node_labels, "color": node_colors, "pad": 6, "thickness": 16, "line": {"color": T.SURFACE, "width": 1},
+                 "customdata": tips, "hovertemplate": "%{customdata}<extra></extra>"},
         "link": {"source": [l["source"] for l in links], "target": [l["target"] for l in links], "value": [l["value"] for l in links],
                  "color": [rgba(T.CATEGORY[l["cat"]], 0.42) for l in links],
-                 "customdata": [[levels[l["source"]]["label"], labels[l["cat"]]] for l in links],
-                 "hovertemplate": "רמה %{customdata[0]} → %{customdata[1]}<br>%{value:.2f} רשומות לכל 1,000 תושבים ברמה הזו<extra></extra>"},
+                 "customdata": [[levels[l["level"]]["label"], labels[l["cat"]]] for l in links],
+                 "hovertemplate": "רמה %{customdata[0]} → %{customdata[1]}<br>%{value:.2f} רשומות לכל 1,000 תושבים בערים של הרמה<extra></extra>"},
     }
-    return {"data": [trace], "layout": T.base_layout(460, margin={"l": 16, "r": 16, "t": 16, "b": 16})}
+    return {"data": [trace], "layout": T.base_layout(560, margin={"l": 16, "r": 16, "t": 16, "b": 16})}
 
 
 def scatter(df, x, x_label, y_get, y_label, count_get, x_fmt=",.0f"):
@@ -99,19 +103,19 @@ def ses_composition(comp, cats, labels):
            "hovertemplate": "<b>אשכול %{x}</b><br>שיעור משוקלל: %{y:.1f} לכל 1,000<br>%{customdata[0]} רשויות, %{customdata[1]} תושבים, %{customdata[2]} רשומות"
                             "<br>(ממוצע לא משוקלל של הרשויות: %{customdata[3]:.1f})<extra></extra>"}
     bars = []
-    for c in cats + ["other"]:
+    for c in cats:
         bars.append({"type": "bar", "x": x, "y": comp["share_" + c].tolist(), "xaxis": "x", "yaxis": "y2", "name": labels[c],
                      "marker": {"color": T.CATEGORY[c], "line": {"color": T.SURFACE, "width": 1}},
-                     "hovertemplate": "<b>אשכול %{x}</b><br>" + labels[c] + ": %{y:.1f}% מהרשומות<extra></extra>"})
+                     "hovertemplate": "<b>אשכול %{x}</b><br>" + labels[c] + ": %{y:.1f}% מהרשומות המסווגות<extra></extra>"})
     lay = T.base_layout(560, barmode="stack", bargap=0.18,
                         xaxis=T.axis("אשכול חברתי־כלכלי (1 = הנמוך ביותר), מדד 2021", anchor="y2", type="category"),
                         yaxis=T.axis("שיעור לכל 1,000", domain=[0.66, 1.0], rangemode="tozero"),
-                        yaxis2=T.axis("הרכב (% מהרשומות)", domain=[0.0, 0.56], range=[0, 100], ticksuffix="%"),
+                        yaxis2=T.axis("הרכב (% מהרשומות המסווגות)", domain=[0.0, 0.56], range=[0, 100], ticksuffix="%"),
                         legend={"orientation": "h", "yanchor": "top", "y": -0.16, "xanchor": "right", "x": 1, "font": {"size": 12}, "traceorder": "normal"})
     lay["margin"] = {"l": 64, "r": 24, "t": 36, "b": 110}
     lay["annotations"] = [
         {"xref": "paper", "yref": "paper", "x": 1, "y": 1.06, "xanchor": "right", "showarrow": False, "text": "<b>כמה:</b> שיעור כולל משוקלל (נקודה) וטווח 95%", "font": {"size": 12, "color": T.INK2}},
-        {"xref": "paper", "yref": "paper", "x": 1, "y": 0.6, "xanchor": "right", "showarrow": False, "text": "<b>איזה:</b> הרכב סוגי העבירה, באחוזים", "font": {"size": 12, "color": T.INK2}},
+        {"xref": "paper", "yref": "paper", "x": 1, "y": 0.6, "xanchor": "right", "showarrow": False, "text": "<b>איזה:</b> הרכב שבע הקטגוריות, באחוזים", "font": {"size": 12, "color": T.INK2}},
     ]
     return {"data": [top] + bars, "layout": lay}
 

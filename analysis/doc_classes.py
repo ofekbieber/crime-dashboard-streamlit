@@ -16,7 +16,7 @@ gname = {g["code"]: g["name"] for g in q3["groups"]}
 types = [{**t, "n": sum(q3["typeSeries"][t["code"]].get("records", q3["typeSeries"][t["code"]]["cases"])),
           "cat": by_type.get(t["code"], by_group.get(t["group"], "other"))} for t in q3["types"]]
 total = sum(t["n"] for t in types)
-lab = {c["id"]: c["label"] for c in cats} | {"other": "אחר"}
+lab = {c["id"]: c["label"] for c in cats} | {"other": "לא מסווג"}
 P = q3["periods"]
 out = ["# סיווג העבירות הסופי", "",
        f"שבע קטגוריות, אחידות בשלוש שאלות המחקר (החלטת צוות 9). ההגדרה: `config/categories.json`. המספרים: רשומות עבירה תקפות {P[0][:4]}–{P[-1][:4]} "
@@ -29,7 +29,8 @@ for c in cats:
     out.append(f"| {c['label']} | {c.get('desc', '')} | " + ", ".join(f"{g} {gname.get(g, '')}" for g in c.get("groups", [])) + " | " +
                (", ".join(f"{t['code']} {t['name']} (מ-{gname.get(t['group'], t['group'])})" for t in moved) or "—") + f" | {len(lst)} | {n:,} | {100 * n / total:.1f} |")
 oth = [t for t in types if t["cat"] == "other"]
-out += ["", "לא משויכים לאף קטגוריה (\"אחר\", נספרים בסך הכול ומוצגים באפור): " + (", ".join(f"{t['code']} {t['name']} ({t['n']:,})" for t in oth) or "אין") + ".",
+out += ["", "לא משויכים לאף קטגוריה: " + (", ".join(f"{t['code']} {t['name']} ({t['n']:,})" for t in oth) or "אין") +
+        ". זו אינה קטגוריה שמינית: הרשומות נספרות בכל סכום כולל, אינן נכללות בהרכב, בסדרות הקטגוריות ובאשכולות, ובשאלה 3 מופיעות כסוג עבירה באפור עם התווית \"לא מסווג (שאר עבירות)\".",
         "קבוצות -1 (שגיאת הזנה) ו-1300 (סעיפי הגדרה) אינן עבירה ואינן נספרות בשום חלק (החלטת צוות 10).", "",
         "## ההבדלים העיקריים מקבוצות המשטרה", "",
         "- **איומים (206) וקטטות (202, 203)** עוברים מ\"סדר ציבורי\" ל\"אלימות\". לכן \"אלימות\" גדולה בערך פי 2 מ\"עבירות נגד גוף\", ו\"סדר ציבורי\" קטנה בערך בחצי.",

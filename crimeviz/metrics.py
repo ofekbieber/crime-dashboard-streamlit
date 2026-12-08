@@ -59,8 +59,9 @@ def survey_levels(df, var):
 
 
 def level_rates(df, var, cats):
-    """Per survey level: cities, population, records and the weighted rate per 1,000 of every character, of
-    'other' and in total. Rates of one level share one denominator, so the characters add up to the total."""
+    """Per survey level: cities, population, records and the weighted rate per 1,000 of every character and in
+    total. All rates of one level share one denominator (the population of its cities), so the seven characters add up
+    to rate_classified; rate_total also holds the unclassified police group 1200 ("שאר עבירות", 0.05% of records)."""
     d = survey_levels(df, var)
     out = []
     for lv in range(3):
@@ -71,37 +72,48 @@ def level_rates(df, var, cats):
                "range": (float(g[var].min()), float(g[var].max())) if len(g) else (None, None)}
         for c in cats + ["other"]:
             row["rate_" + c] = float(g["n_" + c].sum() / pop * 1000) if pop else float("nan")
+        row["rate_classified"] = float(sum(g["n_" + c].sum() for c in cats) / pop * 1000) if pop else float("nan")
         row["rate_total"] = float(g["offences"].sum() / pop * 1000) if pop else float("nan")
         out.append(row)
     return out
 
 
 def sankey_flows(levels, cats):
-    """Two-layer flows level -> character with weighted rates (team decision 1, checked on 7.12): each level's
-    node equals its weighted total rate and its flows split it by character (same denominator, so they add up).
-    A character's node is the sum of its three flows; divided by 3 it is the mean of the three levels' rates.
-    Returns nodes and links; link values are rates per 1,000."""
-    keys = cats + ["other"]
+    """Flows of the Sankey (team decision 1; corrected on 8.12). Every node and every flow is a rate with ONE
+    denominator: the population of one survey level.
+
+        node  level L               value = rate_classified(L) = sum over c of n(L, c) / pop(L) x 1,000
+        flow  L -> (L, c)           value = rate(L, c)          = n(L, c) / pop(L) x 1,000
+        node  (L, c)                value = rate(L, c)  (one incoming flow, so nothing is added across levels)
+
+    The character nodes are not shared between levels: a shared node would add rate(L1, c) + rate(L2, c) + rate(L3, c),
+    rates of different populations, which is neither a total nor an average rate. (A shared node can only be valid with
+    one common denominator for every flow, the population of all 18 cities; then every width is proportional to the
+    record counts, the very weighting by city size the normalisation was meant to remove.)
+    Returns links: source = level index (0-2), target = 3 + 7 x level + position of the character."""
     links = []
     for lv in levels:
-        for j, c in enumerate(keys):
+        for j, c in enumerate(cats):
             v = lv["rate_" + c]
             if v and v > 0:
-                links.append({"source": lv["level"], "target": 3 + j, "value": v, "cat": c})
+                links.append({"source": lv["level"], "target": 3 + len(cats) * lv["level"] + j, "value": v, "cat": c, "level": lv["level"]})
     return links
 
 
 def ses_composition(df, cats):
-    """Per socio-economic cluster: authorities, population, weighted total rate (records / population) and the
-    composition — each character's share of all records in the cluster (with 'other' they add up to 100%)."""
+    """Per socio-economic cluster: authorities, population, weighted total rate (all valid records / population) and
+    the composition: each character's share of the cluster's classified records (the seven add up to 100%; the
+    unclassified police group 1200 is counted in the rate, not in the composition, as everywhere in the project)."""
     rows = []
     for ses, g in df.groupby("ses"):
         rec = g["offences"].sum()
         pop = g["population"].sum()
         row = {"ses": int(ses), "n": int(len(g)), "population": int(pop), "records": int(rec), "rate": float(rec / pop * 1000),
                "rate_ci": tuple(x * 1000 / pop for x in poisson_ci(int(rec))), "mean_rate": float(g["rate"].mean())}
-        for c in cats + ["other"]:
-            row["share_" + c] = float(g["n_" + c].sum() / rec * 100) if rec else float("nan")
+        classified = sum(g["n_" + c].sum() for c in cats)
+        row["unclassified"] = int(g["n_other"].sum())
+        for c in cats:
+            row["share_" + c] = float(g["n_" + c].sum() / classified * 100) if classified else float("nan")
         rows.append(row)
     return pd.DataFrame(rows).sort_values("ses").reset_index(drop=True)
 
