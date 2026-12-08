@@ -1,61 +1,47 @@
 """
 charts/q2.py — the figures of research question 2, as Plotly figure dictionaries.
-The map uses Plotly's MapLibre map (trace type "scattermap") on free CARTO/OpenStreetMap tiles: no token, no paid
-service. The tiles are a layer under a built-in blank style (MAP_STYLE, MAP_LAYERS), so when the viewer's network cannot
-reach the tile server the background stays white but the points, colours, legend and hover still work. (With CARTO's
-own style, "carto-positron", a blocked style file left the whole map empty: found in the browser check, 8.12.)
+The map uses Plotly's MapLibre map (trace type "scattermap") on a background drawn from data inside the project:
+the outlines of Israel, the West Bank and Gaza and of the neighbouring countries (Natural Earth, public domain;
+data/reference/basemap_israel.geojson, built by analysis/build_basemap.py), sea in light blue. No map service, no
+token, nothing loaded from the internet, so the background shows on any computer, also without a connection.
+(8.12: CARTO's tiles did not show on the user's computer, and could not be checked in the development environment.)
 """
 from __future__ import annotations
 
 import math
-import os
 
 import numpy as np
 
 from .. import theme as T
-from ..metrics import DENSITY_GROUPS, poisson_ci
+from ..metrics import poisson_ci
 from .q1 import rgba
 
-# Background map: a blank style that needs no network, and CARTO's light raster tiles as a layer below the points,
-# loaded by the viewer's browser. CRIMEVIZ_MAP_TILES=off leaves the tiles out (points on white).
-MAP_STYLE = "white-bg"
-MAP_TILES = "https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"
-MAP_LAYERS = [] if os.environ.get("CRIMEVIZ_MAP_TILES", "on").lower() == "off" else [
-    {"sourcetype": "raster", "source": [MAP_TILES], "below": "traces",
-     "sourceattribution": "© OpenStreetMap contributors © CARTO"}]
+MAP_STYLE = "white-bg"   # a style with no tiles and no fonts to load
+
+
+def map_layers(basemap):
+    """Background layers from the basemap file: sea, neighbouring countries, Israel with the West Bank and Gaza, the
+    Sea of Galilee and the Dead Sea, borders."""
+    if not basemap:
+        return []
+    x0, y0, x1, y1 = basemap["box"]
+    sea = {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]}}
+    fc = lambda feats: {"type": "FeatureCollection", "features": feats}
+    lakes = [f for f in basemap["features"] if f["properties"].get("lake")]
+    land = [f for f in basemap["features"] if not f["properties"].get("lake")]
+    focus = [f for f in land if f["properties"].get("focus")]
+    others = [f for f in land if not f["properties"].get("focus")]
+    return [{"sourcetype": "geojson", "source": fc([sea]), "type": "fill", "color": T.MAP_SEA, "below": "traces"},
+            {"sourcetype": "geojson", "source": fc(others), "type": "fill", "color": T.MAP_NEIGHBOUR, "below": "traces"},
+            {"sourcetype": "geojson", "source": fc(focus), "type": "fill", "color": T.MAP_LAND, "below": "traces"},
+            {"sourcetype": "geojson", "source": fc(lakes), "type": "fill", "color": T.MAP_SEA, "below": "traces"},
+            {"sourcetype": "geojson", "source": fc(land), "type": "line", "color": T.MAP_BORDER,
+             "line": {"width": 0.8}, "below": "traces"}]
 
 GROUP_COLORS = {"low": "#0068c9", "mid": "#83c9ff", "high": "#ff2b2b"}   # part 2's colours for the density groups
 
 
-def violins(rows, cat_label, limit=None):
-    """Rate distribution per density group: violin, box and every authority as a point (zeros included).
-    rows: DataFrame with name, density_group, density, rate, count, population."""
-    traces = []
-    for gid, gname, grange in DENSITY_GROUPS:
-        g = rows[rows["density_group"] == gid]
-        if limit is not None:
-            g = g[g["rate"] <= limit]
-        ci = [poisson_ci(int(n)) for n in g["count"]]
-        k = 1000 / (g["population"] * 3)
-        traces.append({
-            "type": "violin", "name": f"{gname}<br>({grange})", "x": [f"{gname}<br>({grange})"] * len(g), "y": g["rate"].tolist(),
-            "box": {"visible": True, "width": 0.18, "fillcolor": "rgba(255,255,255,0.85)", "line": {"color": T.INK, "width": 1}},
-            "meanline": {"visible": False}, "points": "all", "pointpos": -1.25, "jitter": 0.35, "spanmode": "hard",
-            "line": {"color": GROUP_COLORS[gid], "width": 1.4}, "fillcolor": rgba(GROUP_COLORS[gid], 0.35),
-            "marker": {"size": 5, "color": GROUP_COLORS[gid], "opacity": 0.75, "line": {"color": T.SURFACE, "width": 0.5}},
-            "text": g["name"].tolist(),
-            "customdata": [[int(n), f"{int(p):,}", f"{d:,.0f}", lo * kk, hi * kk] for n, p, d, (lo, hi), kk in zip(g["count"], g["population"], g["density"], ci, k)],
-            "hovertemplate": "<b>%{text}</b><br>" + cat_label + ": %{y:.2f} לכל 1,000 בשנה<br>טווח 95%: %{customdata[3]:.2f}–%{customdata[4]:.2f}"
-                             "<br>%{customdata[0]:,} רשומות · %{customdata[1]} תושבים · %{customdata[2]} לקמ\"ר<extra></extra>",
-            "hoveron": "points",
-        })
-    lay = T.base_layout(460, showlegend=False, violinmode="group",
-                        xaxis=T.axis("קבוצת צפיפות (אוכלוסייה ÷ שטח שיפוט, 2023)"),
-                        yaxis=T.axis(f"{cat_label}: רשומות לכל 1,000 תושבים בשנה", rangemode="tozero"))
-    return {"data": traces, "layout": lay}
-
-
-def map_figure(df, color_by, k=None, highlight=(), outliers=(), hidden_groups=(), labels=None):
+def map_figure(df, color_by, k=None, highlight=(), outliers=(), hidden_groups=(), labels=None, basemap=None):
     """Authorities on the map. color_by 'quartile' (column q, 0-3) or 'cluster' (column cluster). Size grows with
     the square root of the population. highlight: names found by the search; outliers: keys flagged as unusual."""
     traces = []
@@ -95,7 +81,7 @@ def map_figure(df, color_by, k=None, highlight=(), outliers=(), hidden_groups=()
                            "marker": {"size": size(g["population"]), "color": T.cluster_color(c), "opacity": 0.88}, "customdata": cd, "hovertemplate": ht,
                            "visible": "legendonly" if f"c{int(c)}" in hidden_groups else True})
     lay = T.base_layout(640, margin={"l": 0, "r": 0, "t": 8, "b": 0},
-                        map={"style": MAP_STYLE, "layers": MAP_LAYERS, "center": {"lat": 31.55, "lon": 34.95}, "zoom": 6.4},
+                        map={"style": MAP_STYLE, "layers": map_layers(basemap), "center": {"lat": 31.45, "lon": 35.0}, "zoom": 6.3},
                         legend={"orientation": "v", "yanchor": "top", "y": 0.98, "xanchor": "right", "x": 0.99, "bgcolor": "rgba(255,255,255,0.85)",
                                 "bordercolor": T.LINE, "borderwidth": 1, "font": {"size": 12}})
     lay.pop("xaxis"), lay.pop("yaxis")
@@ -129,7 +115,7 @@ def crosstab_heatmap(ct):
     cols = [f"אשכול חב\"כ {c} (n={int(counts[c].sum())})" for c in counts.columns]
     text = [[f"{pct.iloc[i, j]:.0f}%<br>({int(counts.iloc[i, j])})" for j in range(counts.shape[1])] for i in range(counts.shape[0])]
     trace = {"type": "heatmap", "z": pct.values.round(1).tolist(), "x": cols, "y": rows, "zmin": 0, "zmax": 100,
-             "colorscale": T.seq_scale(), "text": text, "texttemplate": "%{text}", "textfont": {"size": 13},
+             "colorscale": T.seq_scale(T.HEAT), "text": text, "texttemplate": "%{text}", "textfont": {"size": 13},
              "xgap": 3, "ygap": 3, "colorbar": {"title": {"text": "% מהשורה"}, "thickness": 12, "ticksuffix": "%"},
              "hovertemplate": "%{y}<br>%{x}<br>%{z:.1f}% מהרשויות בשורה<extra></extra>"}
     lay = T.base_layout(80 + 70 * len(rows), xaxis=T.axis("אשכול חברתי־כלכלי (למ\"ס 2023)", side="bottom", gridcolor="rgba(0,0,0,0)"),

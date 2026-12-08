@@ -10,7 +10,7 @@ from scipy.stats import chi2
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from crimeviz import metrics as Mx  # noqa: E402
+from crimeviz import data, metrics as Mx, theme as T  # noqa: E402
 from crimeviz.charts import q1 as C1, q2 as C2  # noqa: E402
 
 q1 = pd.read_csv(os.path.join(ROOT, "data", "processed", "q1_authorities.csv"))
@@ -87,14 +87,31 @@ def test_box_stats_match_numpy():
     assert b["median"] == pytest.approx(np.median(v)) and b["q1"] == pytest.approx(np.percentile(v, 25))
 
 
-def test_violins_include_zero_rates_and_respect_focus():
-    R = q2[q2["density_group"].notna()].copy()
-    R["count"], R["rate"] = R["n_life"], Mx.q2_rate(R, "life")
-    fig = C2.violins(R, "life")
-    assert sum(len(t["y"]) for t in fig["data"]) == len(R) == 233
-    assert sum(1 for t in fig["data"] for y in t["y"] if y == 0) == int((R["count"] == 0).sum()) > 0
-    lim = Mx.focus_limit(R["rate"])
-    assert sum(len(t["y"]) for t in C2.violins(R, "life", lim)["data"]) == int((R["rate"] <= lim).sum())
+def test_basemap_and_map_background():
+    """The map background is project data (no internet): Israel and the West Bank and Gaza as the land, neighbours
+    around them, every point inside the box; the map draws sea, neighbours, land and borders under the points."""
+    bm = data.basemap()
+    codes = {f["properties"]["code"]: f["properties"].get("focus") for f in bm["features"]}
+    assert {f["properties"]["name"] for f in bm["features"] if f["properties"].get("lake")} == {"Sea of Galilee", "Dead Sea"}
+    assert codes.get("ISR") is True and codes.get("PSX") is True and {"EGY", "JOR", "LBN", "SYR"} <= set(codes)
+    x0, y0, x1, y1 = bm["box"]
+    assert all(x0 <= x <= x1 and y0 <= y <= y1 for f in bm["features"] for poly in f["geometry"]["coordinates"] for ring in poly for x, y in ring)
+    layers = C2.map_layers(bm)
+    assert [(l["type"], l["color"]) for l in layers] == [("fill", T.MAP_SEA), ("fill", T.MAP_NEIGHBOUR), ("fill", T.MAP_LAND), ("fill", T.MAP_SEA), ("line", T.MAP_BORDER)]
+    assert all(l["below"] == "traces" and l["sourcetype"] == "geojson" for l in layers)
+    M = q2[q2["lat"].notna()].copy()
+    M["rate"], M["q"] = Mx.q2_rate(M), Mx.quartiles(Mx.q2_rate(M))
+    fig = C2.map_figure(M, "quartile", basemap=bm)
+    assert fig["layout"]["map"]["style"] == "white-bg" and len(fig["layout"]["map"]["layers"]) == 5
+
+
+def test_district_colours_are_fixed_per_district():
+    """Each district keeps its colour whatever the filter or the order of the boxes (colour follows the entity)."""
+    d24 = q1[q1["year"] == 2024]
+    full = {t["name"]: t["marker"]["color"] for t in C1.box_by_district(d24)["data"]}
+    part = {t["name"]: t["marker"]["color"] for t in C1.box_by_district(d24[d24["district"].isin(["הדרום", "חיפה"])])["data"]}
+    assert len(set(full.values())) == len(full) == 7 and all(full[k] == v for k, v in part.items())
+    assert set(full) == set(T.DISTRICT_ORDER)
 
 
 def test_map_quartiles_and_clusters_cover_every_authority():

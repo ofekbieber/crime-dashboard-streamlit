@@ -81,6 +81,13 @@ def q2_meta():
 
 
 @_cache_data
+def basemap():
+    """The map background of question 2 (Natural Earth outlines, data/reference/basemap_israel.geojson)."""
+    with open(os.path.join(ROOT, "data", "reference", "basemap_israel.geojson"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+@_cache_data
 def q3_payload():
     return _json("q3_quarterly.json")
 

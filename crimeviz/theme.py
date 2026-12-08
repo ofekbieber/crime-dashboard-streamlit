@@ -6,10 +6,18 @@ Colour roles
   CATEGORY   the seven offence characters (the palette of research question 3), identical in every part;
              "other" (police group 1200) is neutral grey
   YEAR       one colour per year (question 3)
-  LEVEL      ordered levels (low / middle / high) — one hue, light to dark
-  SEQ        magnitude (rates, counts in a heatmap) — one hue, light to dark
+  LEVEL      the three survey levels, low / middle / high: red, amber, teal (8.12: the vivid colours of question 3,
+             at the user's request, instead of one blue hue)
+  QUARTILE   quartiles of a rate on the map, low to high: green, amber, red, plum
+  DISTRICT   the seven CBS districts, fixed per district (box plot and scatter of question 1)
+  SES        the socio-economic cluster 1–10 as a continuous scale: red (low) – amber – teal (high)
+  HEAT       magnitude in a heatmap: light cream to dark wine (lightness keeps the order)
+  SEQ        magnitude, one blue hue (kept for reference)
   DIVERGING  below / above an even point (similarity, change) — two hues around a grey middle
   CLUSTER    cluster numbers — categorical, never reused for offence characters
+  MAP_*      the map background drawn from data/reference/basemap_israel.geojson
+Every categorical palette was checked with the dataviz palette validator (lightness band, chroma, colour-blind
+separation of neighbouring colours, normal-vision separation).
 """
 FONT = "'IBM Plex Sans Hebrew', 'Heebo', 'Segoe UI', Arial, sans-serif"
 FONT_DISPLAY = "'Frank Ruhl Libre', 'David Libre', 'Times New Roman', serif"
@@ -22,16 +30,26 @@ EVENT = "#5b45c6"
 CATEGORY = {"security": "#2a78d6", "property": "#eb6834", "violence": "#1baf7a", "life": "#eda100",
             "order": "#e87ba4", "enforce": "#008300", "fraud": "#6250d6", "other": "#8b95a3"}
 YEAR = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"]
-LEVEL = ["#a9c8ec", "#4f8fd9", "#16457f"]              # low, middle, high
+LEVEL = ["#d1495b", "#eda100", "#1b9e8f"]              # low, middle, high
 SEQ = ["#f1f5fb", "#c9daf0", "#8fb4e2", "#4f8fd9", "#1f5fae", "#0f3463"]
 DIV_NEG, DIV_MID, DIV_POS = "#b0561a", "#eef0f2", "#00696d"
 CLUSTER = ["#2a78d6", "#d95926", "#199e70", "#9085e9", "#c98500", "#d55181"]
-QUARTILE = ["#c9daf0", "#8fb4e2", "#4f8fd9", "#16457f"]   # quartiles of a rate: one hue, ordered
+QUARTILE = ["#1baf7a", "#eda100", "#e05a47", "#8e3b8f"]   # quartiles of a rate, low to high
+DISTRICT_ORDER = ["ירושלים", "הצפון", "חיפה", "המרכז", "תל אביב", "הדרום", "אזור יהודה והשומרון"]
+DISTRICT = ["#2a78d6", "#eb6834", "#1baf7a", "#b8336a", "#eda100", "#6250d6", "#0f9fb5"]   # same order
+SES = [[0.0, "#d1495b"], [0.5, "#eda100"], [1.0, "#1b9e8f"]]
+HEAT = ["#fff7e6", "#fde0a8", "#f8b45c", "#ec7b3d", "#d1495b", "#8e2c5a"]
+MAP_SEA, MAP_LAND, MAP_NEIGHBOUR, MAP_BORDER = "#dbe8f2", "#efe8d8", "#f6f4ef", "#9aa4b1"
 OUTLIER = "#101a26"
 
 
 def year_color(year, years):
     return YEAR[sorted(years).index(year) % len(YEAR)]
+
+
+def district_color(name):
+    """A fixed colour per district, whatever the filter or the order of the boxes (colour follows the entity)."""
+    return DISTRICT[DISTRICT_ORDER.index(name) % len(DISTRICT)] if name in DISTRICT_ORDER else MUTED
 
 
 def cluster_color(k):

@@ -203,16 +203,18 @@ def place_labels(points, lo_x, hi_x, lo_y, hi_y, width=950, height=470, char_px=
     return out
 
 
-def trend_panel(label, periods, index_values, fit_index, banned, counts, fit_counts):
+def trend_panel(label, periods, index_values, fit_index, banned, counts, fit_counts, color=None):
     """One offence type over the quarters: cases as an index (100 = its average) and the dashed trend line.
-    Hollow points: quarters left out of the trend (events, provisional)."""
+    Hollow points: quarters left out of the trend (events, provisional). The line takes the colour of the type's
+    offence character (theme.CATEGORY), as in the rest of the dashboard."""
+    color = color or T.INK
     x = [p["label"] for p in periods]
     sym = ["circle-open" if p["i"] in banned else "circle" for p in periods]
     tips = [f"{label}, {p['label']}: {counts[p['i']]:,} תיקים · קו המגמה {fit_counts[p['i']]:,.0f}" + (" · לא נכלל בחישוב המגמה" if p["i"] in banned else "") for p in periods]
     data = [
-        {"type": "scatter", "mode": "lines", "x": x, "y": fit_index, "name": "קו מגמה", "line": {"color": T.EVENT, "width": 1.5, "dash": "dash"}, "hoverinfo": "skip"},
-        {"type": "scatter", "mode": "lines+markers", "x": x, "y": index_values, "name": label, "line": {"color": T.INK, "width": 2},
-         "marker": {"symbol": sym, "size": 6, "color": T.INK}, "customdata": tips, "hovertemplate": "%{customdata}<extra></extra>"},
+        {"type": "scatter", "mode": "lines", "x": x, "y": fit_index, "name": "קו מגמה", "line": {"color": T.INK2, "width": 1.5, "dash": "dash"}, "hoverinfo": "skip"},
+        {"type": "scatter", "mode": "lines+markers", "x": x, "y": index_values, "name": label, "line": {"color": color, "width": 2.2},
+         "marker": {"symbol": sym, "size": 6, "color": color}, "customdata": tips, "hovertemplate": "%{customdata}<extra></extra>"},
     ]
     lay = T.base_layout(170, showlegend=False, margin={"l": 36, "r": 8, "t": 8, "b": 28},
                         xaxis=T.axis(None, showgrid=False, tickvals=[p["label"] for p in periods if p["q"] == 1], ticktext=[str(p["year"]) for p in periods if p["q"] == 1],

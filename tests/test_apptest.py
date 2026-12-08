@@ -22,7 +22,7 @@ PAGES = {
     "views/q1_socioeconomic.py": [("selectbox", "q1_year", 2023), ("radio", "q1_var", "satisfaction"), ("radio", "q1_view", "עמודות"),
                                   ("selectbox", "q1_x", "unemp"), ("selectbox", "q1_y", "violence"), ("selectbox", "q1_minpop", 50000),
                                   ("selectbox", "q1_ses_lo", 3), ("selectbox", "q1_ses_hi", 8), ("number_input", "q1_maxrate", 60.0)],
-    "views/q2_spatial.py": [("selectbox", "q2_cat", "life"), ("toggle", "q2_focus", False), ("radio", "q2_mode", "אשכולות הרכב הפשיעה"),
+    "views/q2_spatial.py": [("radio", "q2_mode", "אשכולות הרכב הפשיעה"),
                             ("radio", "q2_k", 5), ("radio", "q2_sk", 4), ("multiselect", "q2_search", ["חיפה", "אילת"]), ("selectbox", "q2_minpop", 20000)],
     "views/q3_temporal.py": [("multiselect", "q3_years", [2022, 2023, 2024]), ("radio", "q3_view", "כל הזוגות"), ("radio", "q3_level", "אופי עבירה"),
                              ("multiselect", "q3_cats", ["security", "violence"])],

@@ -15,8 +15,7 @@ A["rate"] = Mx.q2_rate(A)
 ui.header("שאלה 2 · מרחב וצפיפות", "פשיעה, צפיפות ומיקום",
           "האם צפיפות האוכלוסייה והמיקום הגאוגרפי של רשות מקומית קשורים לשיעור הפשיעה המדווחת ולהרכב העבירות בה?")
 
-c1, c2, c3, c4 = ui.filter_bar(4)
-cat = c1.selectbox("אופי עבירה (לכינורות)", CATS, index=CATS.index("property"), format_func=LAB.get, key="q2_cat")
+c2, c3, c4 = ui.filter_bar(3)
 min_pop = c2.selectbox("גודל אוכלוסייה", [0, 2000, 5000, 10000, 20000, 50000], format_func=lambda v: "כל הרשויות" if v == 0 else f"לפחות {v:,} תושבים", key="q2_minpop",
                        help="ברשות קטנה כמה עבירות משנות את השיעור במידה רבה. כבוי כברירת מחדל; כתוב כמה רשויות הוסתרו.")
 K = c3.radio("מספר אשכולות (K)", [2, 3, 4, 5, 6], index=1, horizontal=True, key="q2_k", help="ברירת המחדל 3: החלוקה היציבה ביותר, בלי אשכול של רשות אחת.")
@@ -28,28 +27,12 @@ st.caption(f"יחידת הספירה: רשומת עבירה (שורה בקובץ
            f"לפי סמל היישוב (מועצות אזוריות לפי שם המועצה). שיעור = רשומות ÷ (אוכלוסייה סוף 2023 × 3) × 1,000."
            + (f" {hidden} רשויות שאוכלוסייתן קטנה מ-{min_pop:,} מוסתרות לפי בחירתכם." if hidden else ""))
 
-tab_a, tab_b, tab_t = st.tabs(["א · צפיפות ושיעור פשיעה", "ב · מפה ואשכולות", "טבלה"])
+# 8.12: the violin chart of rate by density group was removed at the user's request; density stays in the table,
+# in the cluster profiles and in the map's hover text
+tab_map, tab_t = st.tabs(["א · מפה ואשכולות", "טבלה"])
+no_d = A[A["density_group"].isna()]
 
-with tab_a:
-    ui.section("האם ברשויות צפופות יותר יש שיעור פשיעה גבוה יותר?")
-    focus = st.toggle("מיקוד: הסתרת ערכי קיצון (מעל פי 1.15 מאחוזון 98)", value=True, key="q2_focus")
-    R = V[V["density_group"].notna()].copy()
-    R["count"] = R["n_" + cat]
-    R["rate"] = Mx.q2_rate(R, cat)
-    limit = Mx.focus_limit(R["rate"]) if focus else None
-    meds = {g: R[R["density_group"] == g]["rate"].median() for g, _, _ in Mx.DENSITY_GROUPS}
-    ui.finding(f"{LAB[cat]}: חציון של <b>{meds['low']:.1f}</b> רשומות לכל 1,000 תושבים בשנה בצפיפות נמוכה, <b>{meds['mid']:.1f}</b> בבינונית ו-<b>{meds['high']:.1f}</b> בגבוהה.")
-    ui.unit("כינור לכל קבוצת צפיפות: הצורה = התפלגות השיעורים, הקופסה = רבעונים וחציון, כל רשות = נקודה (גם רשויות בלי אף רשומה מהסוג, בשיעור 0).")
-    ui.chart(C.violins(R, LAB[cat], limit), key="q2_violin")
-    n_hidden = int((R["rate"] > limit).sum()) if limit is not None else 0
-    zero = int((R["count"] == 0).sum())
-    no_d = A[A["density_group"].isna()]
-    ui.note(f"{len(R) - n_hidden} רשויות מוצגות" + (f", מהן {zero} בלי אף רשומה מהסוג (שיעור 0)" if zero else "") +
-            (f"; {n_hidden} מוסתרות במצב מיקוד: {', '.join(R[R['rate'] > limit]['name'])}" if n_hidden else "") + ". "
-            f"צפיפות = אוכלוסייה ÷ שטח השיפוט (למ\"ס 2023), אותה הגדרה כמו בחלק 1. <b>{len(no_d)} רשויות ביהודה ושומרון אינן בתרשים הזה:</b> "
-            f"הלמ\"ס אינה מפרסמת להן שטח שיפוט, ולכן אין להן צפיפות באותה הגדרה ({', '.join(no_d['name'])}). הן נמצאות במפה ובאשכולות.")
-
-with tab_b:
+with tab_map:
     ui.section("איפה השיעורים גבוהים, ואילו רשויות דומות בהרכב העבירות?")
     mode = st.radio("צביעת המפה", ["רבעוני שיעור הפשיעה", "אשכולות הרכב הפשיעה"], horizontal=True, key="q2_mode")
     info = CL["crime"]["by_k"][str(K)]
@@ -62,15 +45,15 @@ with tab_b:
     cl_names = {c: f"אשכול {c} ({sizes.get(c, 0)} רשויות)" + (" — רשות חריגה, לא קבוצה" if sizes.get(c, 0) < 3 else "") for c in sorted(sizes)}
     if mode.startswith("רבעוני"):
         Mp["q"] = Mx.quartiles(Mp["rate"])
-        fig = C.map_figure(Mp, "quartile", highlight=search)
+        fig = C.map_figure(Mp, "quartile", highlight=search, basemap=data.basemap())
         cuts = Mp.groupby("q")["rate"].agg(["min", "max"])
         ui.unit("רבעונים של השיעור הכולל, מחושבים על הרשויות שבמפה: " + " · ".join(f"רבעון {q + 1}: {r['min']:.1f}–{r['max']:.1f}" for q, r in cuts.iterrows()) + ". גודל העיגול: לפי האוכלוסייה.")
     else:
-        fig = C.map_figure(Mp, "cluster", highlight=search, outliers=outl, labels=cl_names)
+        fig = C.map_figure(Mp, "cluster", highlight=search, outliers=outl, labels=cl_names, basemap=data.basemap())
         ui.unit("צבע = אשכול הרכב הפשיעה (ראו הטבלה למטה). טבעת כהה = רשות חריגה. לחיצה על פריט במקרא מסתירה או מציגה אותו.")
     ui.chart(fig, key="q2_map")
     ui.note("כל רשות מוצגת כנקודה אחת: מרכז היישוב או משרדי המועצה. <b>נווה מדבר</b> מוצגת במיקום של ביר הדאג', היישוב הגדול שלה; הנקודה מייצגת את המועצה לצורך ההצגה ולא את כל שטח השיפוט. "
-            f"המיקום של {len(meta['coords_corrected'])} רשויות תוקן לפי מקורות מתועדים (data/reference/coordinate_corrections.json). רקע המפה (CARTO/OpenStreetMap) חינמי ונטען מהאינטרנט; אם הוא לא נטען, הרקע נשאר לבן והנקודות מוצגות כרגיל.")
+            f"המיקום של {len(meta['coords_corrected'])} רשויות תוקן לפי מקורות מתועדים (data/reference/coordinate_corrections.json). רקע המפה: קווי המתאר של ישראל, יהודה ושומרון ועזה והמדינות השכנות, מתוך Natural Earth (נחלת הכלל). הרקע שמור בפרויקט ואינו נטען מהאינטרנט.")
 
     # ---- cluster profiles
     st.markdown("#### מה מאפיין כל אשכול")
@@ -138,6 +121,8 @@ with tab_t:
     show = show.sort_values("rate", ascending=False).rename(columns={"name": "רשות", "status": "מעמד", "district": "מחוז", "population": "אוכלוסייה", "density": "צפיפות",
                                                                      "total": "רשומות 2022–2024", "rate": "שיעור לכל 1,000 בשנה", "cluster": "אשכול"} | {"n_" + c: LAB[c] for c in CATS})
     ui.table(show, key="q2_table", height=520, column_config={"שיעור לכל 1,000 בשנה": st.column_config.NumberColumn(format="%.1f"), "צפיפות": st.column_config.NumberColumn(format="%.0f")})
+    ui.note(f"צפיפות = אוכלוסייה ÷ שטח השיפוט (למ\"ס 2023), אותה הגדרה כמו בחלק 1. <b>ל-{len(no_d)} רשויות ביהודה ושומרון אין צפיפות:</b> "
+            f"הלמ\"ס אינה מפרסמת להן שטח שיפוט ({', '.join(no_d['name'])}). הן נמצאות במפה, באשכולות ובטבלה.")
 
 with st.expander("הערות: מה נבדק, מה שונה מהמקור ומה המגבלות"):
     un = meta["unassigned"]
@@ -146,6 +131,6 @@ with st.expander("הערות: מה נבדק, מה שונה מהמקור ומה �
 - **צפיפות:** הגדרה אחת לכל הרשויות (אוכלוסייה ÷ שטח שיפוט). במקור עורבבו שתי הגדרות.
 - **נתונים חברתיים־כלכליים:** lamas_2023, אותו קובץ ואותן עמודות כמו בחלק 1 (במקור Lamas2022). האשכול החברתי־כלכלי הוא מדד 2021.
 - **שלוש שנים:** 2022–2024 (הקוד המקורי טען רק שתיים אבל חילק בשלוש).
-- **רשויות בלי עבירה מהסוג** נכללות בכינורות עם שיעור 0.
+- **גרף הכינורות** (שיעור לפי קבוצת צפיפות) הוסר ב-8.12. הצפיפות מופיעה בטבלה, בפרופיל האשכולות ובחלונית של המפה.
 - **אשכולות:** 3 כברירת מחדל; רשות חריגה מסומנת ואינה מוצגת כקבוצה. החריגות נשארות בחישוב.
 """)

@@ -113,7 +113,8 @@ def sankey_positions(levels, links, height, pad):
 
 
 def scatter(df, x, x_label, y_get, y_label, count_get, x_fmt=",.0f"):
-    """One point per authority, coloured by socio-economic cluster, with the least-squares line and its R²."""
+    """One point per authority, coloured by socio-economic cluster (red = low, amber, teal = high), with the
+    least-squares line and its R²."""
     yv = y_get(df)
     fit = ols(df[x], yv)
     cnt = count_get(df)
@@ -122,8 +123,8 @@ def scatter(df, x, x_label, y_get, y_label, count_get, x_fmt=",.0f"):
     custom = [[r["name"], r["district"], int(r["ses"]), f"{int(r['population']):,}", int(n), lo * kk, hi * kk]
               for (_, r), n, (lo, hi), kk in zip(df.iterrows(), cnt, ci, k)]
     pts = {"type": "scatter", "mode": "markers", "x": df[x].tolist(), "y": yv.tolist(), "name": "רשויות",
-           "marker": {"size": 9, "color": df["ses"].tolist(), "colorscale": T.seq_scale(), "cmin": 1, "cmax": 10,
-                      "line": {"color": T.SURFACE, "width": 1}, "opacity": 0.9,
+           "marker": {"size": 9, "color": df["ses"].tolist(), "colorscale": T.SES, "cmin": 1, "cmax": 10,
+                      "line": {"color": "rgba(16,26,38,0.35)", "width": 0.8}, "opacity": 0.92,
                       "colorbar": {"title": {"text": "אשכול<br>חברתי־כלכלי"}, "thickness": 12, "len": 0.8, "tickvals": [1, 4, 7, 10]}},
            "customdata": custom,
            "hovertemplate": "<b>%{customdata[0]}</b> (%{customdata[1]})<br>" + x_label + ": %{x:" + x_fmt + "}<br>" + y_label +
@@ -174,14 +175,16 @@ def ses_composition(comp, cats, labels):
 
 
 def box_by_district(df, y_label="רשומות עבירה לכל 1,000 תושבים"):
-    """Distribution of the rate in each CBS district (one box per district, every authority as a point)."""
+    """Distribution of the rate in each CBS district (one box per district, every authority as a point). Each district
+    has its own colour (theme.DISTRICT, fixed per district); the boxes are ordered by median."""
     order = df.groupby("district")["rate"].median().sort_values(ascending=False).index.tolist()
     traces = []
     for dname in order:
         g = df[df["district"] == dname]
+        col = T.district_color(dname)
         traces.append({"type": "box", "name": dname, "y": g["rate"].tolist(), "boxpoints": "all", "jitter": 0.45, "pointpos": 0,
-                       "marker": {"size": 5, "color": T.INK2, "opacity": 0.55}, "line": {"color": T.INK, "width": 1.4},
-                       "fillcolor": rgba(T.SEQ[2], 0.35), "quartilemethod": "linear",
+                       "marker": {"size": 5, "color": col, "opacity": 0.7}, "line": {"color": col, "width": 1.6},
+                       "fillcolor": rgba(col, 0.22), "quartilemethod": "linear",
                        "text": g["name"].tolist(), "customdata": list(zip([f"{p:,}" for p in g["population"]], g["offences"])),
                        "hovertemplate": "<b>%{text}</b><br>%{y:.1f} לכל 1,000 · %{customdata[1]:,} רשומות · %{customdata[0]} תושבים<extra>" + dname + "</extra>"})
     lay = T.base_layout(440, showlegend=False, xaxis=T.axis("מחוז (חלוקת הלמ\"ס)"), yaxis=T.axis(y_label, rangemode="tozero"))

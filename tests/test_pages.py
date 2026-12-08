@@ -39,9 +39,9 @@ CASES = [
     ("q1_socioeconomic.py", {"q1_year": 2023, "q1_var": "satisfaction", "q1_view": "עמודות", "q1_x": "unemp", "q1_y": "violence"}, 4),
     ("q1_socioeconomic.py", {"q1_minpop": 50000, "q1_var": "life", "q1_x": "ses", "q1_y": "fraud"}, 4),
     ("q1_socioeconomic.py", {"q1_districts": ["הדרום"], "q1_ses_lo": 1, "q1_ses_hi": 3}, 3),
-    ("q2_spatial.py", None, 5),
-    ("q2_spatial.py", {"q2_mode": "אשכולות הרכב הפשיעה", "q2_k": 4, "q2_sk": 2, "q2_cat": "life", "q2_focus": False, "q2_search": ["חיפה", "אילת"]}, 5),
-    ("q2_spatial.py", {"q2_k": 6, "q2_mode": "אשכולות הרכב הפשיעה", "q2_minpop": 20000}, 5),
+    ("q2_spatial.py", None, 4),   # map, two PCA scatters, heatmap (the violin chart was removed on 8.12)
+    ("q2_spatial.py", {"q2_mode": "אשכולות הרכב הפשיעה", "q2_k": 4, "q2_sk": 2, "q2_search": ["חיפה", "אילת"]}, 4),
+    ("q2_spatial.py", {"q2_k": 6, "q2_mode": "אשכולות הרכב הפשיעה", "q2_minpop": 20000}, 4),
     ("q3_temporal.py", None, 16),   # 4 small matrices + 4 quarter panels + bubbles + 7 trend panels
     ("q3_temporal.py", {"q3_years": [2022, 2023, 2024], "q3_view": "כל הזוגות", "q3_hl": 2023, "q3_level": "אופי עבירה", "q3_cats": ["security"]}, 13),
     ("q3_temporal.py", {"q3_cats": ["property", "violence"], "q3_pa": 2, "q3_pb": 6}, 16),

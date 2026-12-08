@@ -208,5 +208,6 @@ with tab_c:
             m = sum(ent.records[p["i"]] for p in firm) / len(firm)
             with col:
                 st.markdown(f"**{ent.label}**  \n{C.change_text(t['change'])} · {LAB.get(ent.category, 'אחר')} · {T.ltr('%+.0f%%' % (t['yearly'] * 100))} בשנה")
-                ui.chart(C.trend_panel(ent.label, P, [100 * v / m for v in ent.records], [100 * v / m for v in t["fit"]], banned, ent.records, t["fit"]), key=f"q3_tr_{ent.id}")
+                ui.chart(C.trend_panel(ent.label, P, [100 * v / m for v in ent.records], [100 * v / m for v in t["fit"]], banned, ent.records, t["fit"],
+                                       color=T.CATEGORY.get(ent.category, T.CATEGORY["other"])), key=f"q3_tr_{ent.id}")
     st.caption("מגמה ברישום יכולה לשקף שינוי באכיפה, בדיווח או בסיווג, ולא רק שינוי בהתנהגות. רצח (301) לא מוצג: הקו שלו נשלט על ידי רבעון חריג אחד.")
