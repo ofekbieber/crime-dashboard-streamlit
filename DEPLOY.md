@@ -1,6 +1,8 @@
 # פרסום ב-Streamlit Community Cloud
 
-השירות חינמי, ומריץ את הדאשבורד ישירות מתוך מאגר GitHub. **הפרויקט לא פורסם עדיין.** את הפעולות האלה צריך לבצע מחשבון של אחד מחברי הקבוצה.
+השירות חינמי, ומריץ את הדאשבורד ישירות מתוך מאגר GitHub.
+
+**מצב (8.12):** הפרויקט הועלה ל-GitHub: [github.com/ofekbieber/crime-dashboard-streamlit](https://github.com/ofekbieber/crime-dashboard-streamlit) (ציבורי, ענף `main`). שלב 1 בוצע; **הפרסום ב-Streamlit (שלב 2) עדיין לא בוצע.**
 
 ## 1. העלאה ל-GitHub
 1. **חשבון:** אם אין, נרשמים ב-[github.com](https://github.com).
