@@ -10,7 +10,7 @@ COMMON = {"type", "name", "x", "y", "text", "customdata", "hovertemplate", "hove
 TRACE = {
     "bar": COMMON | {"orientation", "width", "offset", "base", "texttemplate", "error_y", "error_x"},
     "scatter": COMMON | {"error_y", "error_x", "fill", "fillcolor", "connectgaps"},
-    "box": COMMON | {"boxpoints", "jitter", "pointpos", "fillcolor", "quartilemethod", "boxmean", "notched", "whiskerwidth"},
+    "box": COMMON | {"boxpoints", "jitter", "pointpos", "fillcolor", "quartilemethod", "boxmean", "notched", "whiskerwidth", "hoveron"},
     "violin": COMMON | {"box", "meanline", "points", "pointpos", "jitter", "spanmode", "fillcolor", "hoveron", "side", "scalemode", "bandwidth", "width"},
     "heatmap": {"type", "z", "x", "y", "zmin", "zmax", "zmid", "colorscale", "showscale", "colorbar", "text", "texttemplate", "textfont", "xgap", "ygap",
                 "hovertemplate", "reversescale", "xaxis", "yaxis", "name", "customdata", "hoverongaps"},
@@ -37,7 +37,7 @@ LAYOUT = {"height", "width", "margin", "paper_bgcolor", "plot_bgcolor", "font", 
 AXIS = {"title", "gridcolor", "linecolor", "zeroline", "zerolinecolor", "tickfont", "automargin", "type", "range", "tickvals", "ticktext", "rangemode",
         "domain", "anchor", "categoryorder", "categoryarray", "ticksuffix", "showgrid", "autorange", "side", "tickangle", "showticklabels", "tickformat",
         "matches", "dtick", "showline", "mirror", "fixedrange", "ticks", "showspikes", "spikemode", "spikesnap", "spikecolor",
-        "spikethickness", "spikedash", "nticks"}
+        "spikethickness", "spikedash", "nticks", "tickmode"}
 LEGEND = {"orientation", "yanchor", "y", "xanchor", "x", "font", "bgcolor", "bordercolor", "borderwidth", "traceorder", "title"}
 ANNOTATION = {"x", "y", "xref", "yref", "text", "showarrow", "xanchor", "yanchor", "font", "align", "bgcolor", "xshift", "yshift", "borderpad"}
 SHAPE = {"type", "xref", "yref", "x0", "x1", "y0", "y1", "line", "fillcolor", "layer", "opacity"}

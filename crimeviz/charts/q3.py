@@ -19,7 +19,8 @@ def change_text(r):
         return "—"
     if r >= 1.995:
         return f"פי {r:.1f}"
-    return T.ltr(f"{(r - 1) * 100:+.0f}%")
+    # the typographic minus, as on the ratio axes (RATIO_TEXT), so a value reads the same in a tooltip and on an axis
+    return T.ltr(f"{(r - 1) * 100:+.0f}%".replace("-", "−"))
 
 
 def _ratio_axis(title, lo, hi, **extra):
@@ -56,7 +57,10 @@ def block_matrix(pp, A, r, b, hot=None):
                         yaxis=T.axis(None, showgrid=False, autorange="reversed", tickfont={"size": 11, "color": T.INK2}, type="category"))
     trace = {"type": "heatmap", "z": z, "x": labs, "y": labs, "zmin": 0, "zmax": 100, "colorscale": T.diverging_scale(), "showscale": False,
              "xgap": 2, "ygap": 2, "text": text, "texttemplate": "%{text}", "textfont": {"size": 11},
-             "hovertemplate": qq["label"] + " %{y} מול %{x}: %{z:.0f}% מהעבירות זזו לאותו כיוון<extra></extra>"}
+             # full years in the tooltip: a label such as '21 is data, not template text, so the bidi layer cannot
+             # reach it, and in a right-to-left line it showed as 21' (browser check, 9.12)
+             "customdata": [[[pp[a]["year"], pp[c]["year"]] for c in ks] for a in ks],
+             "hovertemplate": "<b>" + qq["label"] + ": %{customdata[0]} מול %{customdata[1]}</b><br>%{z:.0f}% מסוגי העבירה זזו לאותו כיוון<extra></extra>"}
     lay["annotations"] = [{"xref": "paper", "yref": "paper", "x": 0.5, "y": 1.04, "yanchor": "bottom", "showarrow": False, "xanchor": "center",
                            "text": f"<b>{qq['label']}</b> · {qq['months']}<br>{LEVEL[r['level']]} · ממוצע {r['obs'] * 100:.0f}%",
                            "font": {"size": 12, "color": T.INK if r["level"] != "no" else T.INK3}}]
@@ -77,7 +81,8 @@ def full_matrix(pp, A):
     z = [[A[a][c] * 100 for c in order] for a in order]
     trace = {"type": "heatmap", "z": z, "x": labs, "y": labs, "zmin": 0, "zmax": 100, "colorscale": T.diverging_scale(), "xgap": 1, "ygap": 1,
              "colorbar": {"title": {"text": "התאמת כיוון"}, "ticksuffix": "%", "thickness": 10},
-             "hovertemplate": "%{y} מול %{x}: %{z:.0f}%<extra></extra>"}
+             "customdata": [[[T.ltr(labs[i]), T.ltr(labs[j])] for j in range(len(order))] for i in range(len(order))],
+             "hovertemplate": "<b>%{customdata[0]} מול %{customdata[1]}</b><br>%{z:.0f}% מסוגי העבירה זזו לאותו כיוון<extra></extra>"}
     lay = T.base_layout(620, xaxis=T.axis(None, showgrid=False, tickangle=-45, tickfont={"size": 10}),
                         yaxis=T.axis(None, showgrid=False, autorange="reversed", tickfont={"size": 10}))
     # thin lines between the quarter blocks, so the same-quarter squares along the diagonal stand out

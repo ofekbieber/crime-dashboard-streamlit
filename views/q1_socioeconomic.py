@@ -20,13 +20,13 @@ c1, c2, c3, c4 = ui.filter_bar(4)
 year = c1.selectbox("שנה", sorted(df_all["year"].unique(), reverse=True), key="q1_year")
 districts = sorted(df_all["district"].unique())
 # empty = every district: seven chips do not fit in the box, so the chosen ones were hidden (browser check, 8.12)
-sel_d = c2.multiselect("מחוזות (חלוקת הלמ\"ס)", districts, key="q1_districts", placeholder="כל המחוזות",
+sel_d = c2.multiselect("מחוזות (חלוקת הלמ״ס)", districts, key="q1_districts", placeholder="כל המחוזות",
                        help="בלי בחירה מוצגים כל המחוזות. בחירה של מחוז אחד או יותר מציגה רק אותם.") or districts
 # two lists, not a range slider: in a Hebrew-language browser Streamlit's slider mirrors the handles but not the filled
 # track, so the bar showed a different range from the handles (found in the browser check, 8.12)
 s1, s2 = c3.columns(2)
 ses_lo = s1.selectbox("אשכול מ־", list(range(1, 11)), index=0, key="q1_ses_lo",
-                      help="האשכול החברתי־כלכלי של הלמ\"ס: 1 = הנמוך ביותר, 10 = הגבוה ביותר. מוצגות רשויות מהאשכול הזה ועד האשכול שבחרתם משמאל.")
+                      help="האשכול החברתי־כלכלי של הלמ״ס: 1 = הנמוך ביותר, 10 = הגבוה ביותר. מוצגות רשויות מהאשכול הזה ועד האשכול שבחרתם משמאל.")
 ses_hi = s2.selectbox("עד אשכול", list(range(1, 11)), index=9, key="q1_ses_hi")
 ses_rng = (min(ses_lo, ses_hi), max(ses_lo, ses_hi))
 min_pop = c4.selectbox("גודל אוכלוסייה", [0, 2000, 5000, 10000, 20000, 50000], format_func=lambda v: "כל הרשויות" if v == 0 else f"לפחות {v:,} תושבים", key="q1_minpop",
@@ -47,12 +47,12 @@ before_pop = len(F)
 F = F[F["population"] >= min_pop]
 RY = meta["refyears"][str(year)]
 hidden_pop = before_pop - len(F)
-st.caption(f"מוצגות {len(F)} מתוך {len(Y)} רשויות בקובץ לשנת {year}."
+ui.caption_at(st, f"מוצגות {len(F)} מתוך {len(Y)} רשויות בקובץ לשנת {year}."
            + (f" {hidden_pop} רשויות שאוכלוסייתן קטנה מ-{min_pop:,} מוסתרות לפי בחירתכם." if min_pop and hidden_pop else "")
            + f" יחידת הספירה: רשומת עבירה (שורה בקובץ המשטרה), בלי שגיאות הזנה וסעיפי הגדרה. שנות ייחוס: אוכלוסייה {RY['population']}, סקר חברתי {RY['survey']},"
            f" השכלה {RY['acad']}; קודמים לשנת הפשיעה: שכר ממוצע {RY['wage']}, אשכול חברתי־כלכלי {RY['ses']}.")
 if len(F) < 3:
-    st.warning("נשארו פחות משלוש רשויות. הרחיבו את המסננים.")
+    ui.warning("נשארו פחות משלוש רשויות. הרחיבו את המסננים.")
     st.stop()
 
 tab_a, tab_b, tab_c, tab_t = st.tabs(["א · תחושת ביטחון ופשיעה", "ב · מצב כלכלי ופשיעה", "ג · פיזור לפי מחוז", "טבלה"])
@@ -63,7 +63,7 @@ with tab_a:
     var = st.radio("מדד מהסקר החברתי", list(SURVEY_VARS), format_func=SURVEY_VARS.get, horizontal=True, key="q1_var", help=SURVEY_HELP["safety"])
     S = F.dropna(subset=[var])
     if len(S) < 6:
-        st.info(f"לסקר החברתי יש נתונים ל-{len(S)} רשויות בלבד בסינון הנוכחי. כדי לחלק לשלוש רמות צריך לפחות 6.")
+        ui.info(f"לסקר החברתי יש נתונים ל-{len(S)} רשויות בלבד בסינון הנוכחי. כדי לחלק לשלוש רמות צריך לפחות 6.")
     else:
         levels = Mx.level_rates(S, var, CATS)
         lo, hi = levels[0], levels[2]
@@ -81,9 +81,9 @@ with tab_a:
                 "במקור הרוחב היה סכום של שיעורי ערים, שאינו מצטבר (מה שנכנס למחוז ומה שיצא ממנו לא היו שווים).")
         cols = st.columns(3)
         for col, lv in zip(cols, levels):  # right to left under RTL: low, middle, high
-            col.markdown(f'<div class="cv-card">{ui.chip(T.LEVEL[lv["level"]])}<b>רמה {lv["label"]}</b> ({lv["n"]} ערים, {lv["range"][0]:.0f}–{lv["range"][1]:.0f}%)<br>'
+            ui.md_at(col, f'<div class="cv-card">{ui.chip(T.LEVEL[lv["level"]])}<b>רמה {lv["label"]}</b> ({lv["n"]} ערים, {lv["range"][0]:.0f}–{lv["range"][1]:.0f}%)<br>'
                          f'<span style="color:{T.INK2}">{", ".join(lv["cities"])}</span></div>', unsafe_allow_html=True)
-        ui.note(f"<b>מגבלה:</b> הסקר החברתי של הלמ\"ס כולל רק את {len(meta['survey_cities'][str(year)])} הערים הגדולות, ולכן כל רמה מבוססת על כ-6 ערים. "
+        ui.note(f"<b>מגבלה:</b> הסקר החברתי של הלמ״ס כולל רק את {len(meta['survey_cities'][str(year)])} הערים הגדולות, ולכן כל רמה מבוססת על כ-6 ערים. "
                 f"מעבר של עיר אחת בין רמות יכול לשנות את התמונה (כך קרה כשעברנו לסקר של אותה שנה). הממצא מתאר את הערים האלה בלבד ואינו מוכיח קשר סיבתי.")
 
 # ---------------------------------------------------------------- B: economy
@@ -103,7 +103,7 @@ with tab_c:
     stats = {d: Mx.box_stats(g["rate"]) for d, g in F.groupby("district")}
     top = max(stats.items(), key=lambda kv: kv[1]["median"])
     ui.finding(f"החציון הגבוה ביותר: <b>מחוז {top[0]}</b>, {top[1]['median']:.1f} רשומות לכל 1,000 תושבים ({top[1]['n']} רשויות).")
-    ui.unit("קופסה לכל מחוז: הקו = חציון, הקופסה = הרבעון התחתון עד העליון, השפמים = עד פי 1.5 מטווח הקופסה; כל רשות היא נקודה. מחוז לפי הלמ\"ס (לא מחוז משטרה).")
+    ui.unit("קופסה לכל מחוז: הקו = חציון, הקופסה = מהרביעון התחתון עד העליון, השפמים = עד פי 1.5 מטווח הקופסה; כל רשות היא נקודה. מחוז לפי הלמ״ס (לא מחוז משטרה).")
     ui.chart(C.box_by_district(F), key="q1_box")
 
 with tab_t:
@@ -115,10 +115,10 @@ with tab_t:
 
 with st.expander("הערות: מה נבדק, מה שונה מהמקור ומה המגבלות"):
     cc = meta["count_check"]
-    st.markdown(f"""
-- **שחזור הקובץ המאוחד של חלק 1:** הספירות לפי קבוצת משטרה, שחושבו מחדש מקובצי המשטרה, זהות לקובץ ב-{cc['same']} מתוך {cc['of']} שורות. עמודות הלמ"ס זהות לקובצי lamas_2023/2024 (נבדק בבדיקות האוטומטיות).
+    ui.md_at(st, f"""
+- **שחזור הקובץ המאוחד של חלק 1:** הספירות לפי קבוצת משטרה, שחושבו מחדש מקובצי המשטרה, זהות לקובץ ב-{cc['same']} מתוך {cc['of']} שורות. עמודות הלמ״ס זהות לקובצי lamas_2023/2024 (נבדק בבדיקות האוטומטיות).
 - **סוגי העבירה:** שבע הקטגוריות המאוחדות של הפרויקט (ראו "נתונים והגדרות"). "איומים" ו"קטטות" נכללים באלימות, ולכן "אלימות" גדולה בערך פי 2 מ"עבירות נגד גוף" של המשטרה.
-- **הסקר החברתי:** כל שנה מהקובץ של אותה שנה (2023 ← lamas_2023, 2024 ← lamas_2024). הרצלייה משויכת לסקר (במקור נפלה בגלל הבדל כתיב).
+- **הסקר החברתי:** כל שנה מהקובץ של אותה שנה (2023 ← lamas_2023, 2024 ← lamas_2024). הרצליה משויכת לסקר (במקור נפלה בגלל הבדל כתיב).
 - **Sankey:** בצורה המקורית (רמה ← מחוז ← קטגוריה), שהוחזרה ב-8.12. הרוחב: רשומות לכל 1,000 תושבים של כל ערי התרשים יחד, מכנה אחד לכל הזרימות. במקור הרוחב היה סכום של שיעורי ערים, שאינו מצטבר. שבע הקטגוריות במקום שלוש קבוצות המשטרה (החלטה 9).
 - **הוסרו ב-8.12 לבקשת המשתמש:** תרשים העמודות לפי רמה, ותרשים הפיזור של משתנה כלכלי מול שיעור הפשיעה.
 - **"שאר עבירות"** (קבוצה 1200 של המשטרה) אינה קטגוריה: נספרת בשיעורים הכוללים ולא בהרכב, כמו בכל הפרויקט.

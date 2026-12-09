@@ -34,14 +34,15 @@ def sankey(levels, flows, cats, labels, var_label):
             lv = by_level[n["id"]]
             node_labels.append(f"{var_label}: {lv['label']}")
             node_colors.append(T.LEVEL[n["id"]])
-            tips.append(f"<b>{var_label}: {lv['label']}</b> ({lv['n']} ערים)<br>{', '.join(lv['cities'])}"
-                        f"<br>השיעור של הרמה עצמה: {lv['rate_total']:.1f} רשומות לכל 1,000 מתושביה"
-                        f"<br>רוחב בתרשים: {outflow[i]:.1f} (חלקה ברשומות של כל {flows['n_cities']} הערים)")
+            tips.append(f"<b>{var_label}: {lv['label']}</b>"
+                        f"<br>שיעור הרמה: {lv['rate_total']:.1f} רשומות לכל 1,000 תושבים"
+                        f"<br>רוחב בתרשים: {outflow[i]:.1f} (לכל 1,000 תושבי {flows['n_cities']} הערים)"
+                        f"<br>{lv['n']} ערים: {', '.join(lv['cities'])}")
         elif n["kind"] == "district":
             cities = sorted({c for l in links if l.get("district") == n["id"] and "cities" in l for c in l["cities"]})
             node_labels.append(f"מחוז {n['id']}")
             node_colors.append(T.MAP_BORDER)   # neutral: in this chart the hues already mean levels and characters
-            tips.append(f"<b>מחוז {n['id']}</b> ({len(cities)} ערים)<br>{', '.join(cities)}<br>רוחב בתרשים: {inflow[i]:.1f}")
+            tips.append(f"<b>מחוז {n['id']}</b><br>רוחב בתרשים: {inflow[i]:.1f}<br>{len(cities)} ערים: {', '.join(cities)}")
         else:
             node_labels.append(labels[n["id"]])
             node_colors.append(T.CATEGORY[n["id"]])
@@ -50,10 +51,10 @@ def sankey(levels, flows, cats, labels, var_label):
     for l in links:
         if "level" in l:
             link_colors.append(rgba(T.LEVEL[l["level"]], 0.45))
-            link_tips.append(f"{by_level[l['level']]['label']} ← מחוז {l['district']}<br>ערים: {', '.join(l['cities'])}<br>{l['records']:,} רשומות · רוחב {l['value']:.2f}")
+            link_tips.append(f"<b>{by_level[l['level']]['label']} ← מחוז {l['district']}</b><br>{l['records']:,} רשומות · רוחב בתרשים: {l['value']:.2f}<br>ערים: {', '.join(l['cities'])}")
         else:
             link_colors.append(rgba(T.CATEGORY[l["cat"]], 0.38))
-            link_tips.append(f"מחוז {l['district']} ← {labels[l['cat']]}<br>{l['records']:,} רשומות · רוחב {l['value']:.2f}")
+            link_tips.append(f"<b>מחוז {l['district']} ← {labels[l['cat']]}</b><br>{l['records']:,} רשומות · רוחב בתרשים: {l['value']:.2f}")
     trace = {
         "type": "sankey", "arrangement": "snap", "valueformat": ".2f",
         "node": {"label": node_labels, "color": node_colors, "pad": 18, "thickness": 18, "line": {"width": 0},
@@ -110,7 +111,10 @@ def box_by_district(df, y_label="רשומות עבירה לכל 1,000 תושבי
         traces.append({"type": "box", "name": dname, "y": g["rate"].tolist(), "boxpoints": "all", "jitter": 0.45, "pointpos": 0,
                        "marker": {"size": 5, "color": col, "opacity": 0.7}, "line": {"color": col, "width": 1.6},
                        "fillcolor": rgba(col, 0.22), "quartilemethod": "linear",
-                       "text": g["name"].tolist(), "customdata": list(zip([f"{p:,}" for p in g["population"]], g["offences"])),
-                       "hovertemplate": "<b>%{text}</b><br>%{y:.1f} לכל 1,000 · %{customdata[1]:,} רשומות · %{customdata[0]} תושבים<extra>" + dname + "</extra>"})
-    lay = T.base_layout(440, showlegend=False, xaxis=T.axis("מחוז (חלוקת הלמ\"ס)"), yaxis=T.axis(y_label, rangemode="tozero"))
+                       "text": g["name"].tolist(), "customdata": list(zip([f"{p:,}" for p in g["population"]], [f"{int(n):,}" for n in g["offences"]])),
+                       # title, main value, details (9.12); points only: the box's own tooltip has fixed English labels
+                       "hoveron": "points",
+                       "hovertemplate": "<b>%{text}</b> · " + dname + "<br>%{y:.1f} רשומות עבירה לכל 1,000 תושבים"
+                                        "<br>%{customdata[1]} רשומות · %{customdata[0]} תושבים<extra></extra>"})
+    lay = T.base_layout(440, showlegend=False, xaxis=T.axis("מחוז (חלוקת הלמ״ס)"), yaxis=T.axis(y_label, rangemode="tozero"))
     return {"data": traces, "layout": lay}

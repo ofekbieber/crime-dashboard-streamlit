@@ -139,12 +139,14 @@ h1, h2, h3 {{ font-family: {FONT_DISPLAY}; color: {INK}; letter-spacing: 0; }}
 .cv-question {{ color: {INK2}; font-size: 1.05rem; margin: .1rem 0 .6rem; }}
 .cv-finding {{ background: {SURFACE}; border-inline-start: 4px solid {EVENT}; padding: .6rem .9rem; border-radius: 6px; margin: .3rem 0 .8rem; }}
 .cv-unit {{ color: {INK3}; font-size: .85rem; margin: -.2rem 0 .4rem; }}
-.cv-qp-head {{ display: flex; align-items: baseline; gap: .5rem; margin: -.2rem 0 -.6rem; }}
+.cv-qp-head {{ display: flex; align-items: baseline; gap: .5rem; margin: -.2rem 0 .1rem; }}
 .cv-qp-head b {{ font-size: 1rem; color: {INK}; }}
 .cv-qp-head span {{ font-size: .78rem; color: {INK3}; }}
 .cv-dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline-end: .35rem; vertical-align: middle; }}
 .cv-dot.small {{ width: 7px; height: 7px; opacity: .7; }}
 .cv-bar {{ display: inline-block; width: 14px; height: 6px; border-radius: 2px; margin-inline-end: .2rem; vertical-align: middle; }}
+.cv-qp-sum {{ font-size: .8rem; color: {INK2}; line-height: 1.5; margin: 0 0 -.6rem; }}
+.cv-qp-v {{ font-weight: 600; color: {INK}; }}
 .cv-tm-head {{ display: flex; align-items: baseline; gap: .5rem; font-size: .9rem; }}
 .cv-tm-head b {{ flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: {INK}; }}
 .cv-tm-num {{ font-weight: 700; font-size: .95rem; }}

@@ -23,7 +23,7 @@ search = c4.multiselect("חיפוש רשות במפה", sorted(A["name"]), key="
 
 V = A[A["population"] >= min_pop]
 hidden = len(A) - len(V)
-st.caption(f"יחידת הספירה: רשומת עבירה (שורה בקובץ המשטרה) ב-2022–2024, בלי שגיאות הזנה וסעיפי הגדרה. {meta['records_assigned']:,} רשומות שויכו ל-{meta['authorities_with_records']} רשויות "
+ui.caption_at(st, f"יחידת הספירה: רשומת עבירה (שורה בקובץ המשטרה) ב-2022–2024, בלי שגיאות הזנה וסעיפי הגדרה. {meta['records_assigned']:,} רשומות שויכו ל-{meta['authorities_with_records']} רשויות "
            f"לפי סמל היישוב (מועצות אזוריות לפי שם המועצה). שיעור = רשומות ÷ (אוכלוסייה סוף 2023 × 3) × 1,000."
            + (f" {hidden} רשויות שאוכלוסייתן קטנה מ-{min_pop:,} מוסתרות לפי בחירתכם." if hidden else ""))
 
@@ -86,31 +86,30 @@ no_d = A[A["density_group"].isna()]
 
 with tab_map:
     ui.section("איפה השיעורים גבוהים, ואילו רשויות דומות בהרכב העבירות?")
-    mode = st.radio("צביעת המפה", ["רבעוני שיעור הפשיעה", "אשכולות הרכב הפשיעה"], horizontal=True, key="q2_mode")
+    mode = st.radio("צביעת המפה", ["רביעוני שיעור הפשיעה", "אשכולות הרכב הפשיעה"], horizontal=True, key="q2_mode")
     info = CL["crime"]["by_k"][str(K)]
     labels = {k: int(v) for k, v in info["labels"].items()}
     outl = set(info["tiny"]) | set(info["far"])
     Mp = V[V["lat"].notna()].copy()
     Mp["cluster"] = Mp["key"].map(labels)
-    Mp["cluster_label"] = Mp["cluster"].map(lambda c: f" · אשכול {int(c)}" if c == c else "")
     sizes = pd.Series(labels).value_counts().to_dict()
     cl_names = {c: f"אשכול {c} ({sizes.get(c, 0)} רשויות)" + (" — רשות חריגה, לא קבוצה" if sizes.get(c, 0) < 3 else "") for c in sorted(sizes)}
-    if mode.startswith("רבעוני"):
+    if mode.startswith("רביעוני"):
         Mp["q"] = Mx.quartiles(Mp["rate"])
         fig = C.map_figure(Mp, "quartile", highlight=search, basemap=data.basemap())
         cuts = Mp.groupby("q")["rate"].agg(["min", "max"])
-        ui.unit("רבעונים של השיעור הכולל, מחושבים על הרשויות שבמפה: " + " · ".join(f"רבעון {q + 1}: {r['min']:.1f}–{r['max']:.1f}" for q, r in cuts.iterrows()) + ". גודל העיגול: לפי האוכלוסייה.")
+        ui.unit("רביעונים של השיעור הכולל, מחושבים על הרשויות שבמפה: " + " · ".join(f"רביעון {q + 1}: {r['min']:.1f}–{r['max']:.1f}" for q, r in cuts.iterrows()) + ". גודל העיגול: לפי האוכלוסייה.")
     else:
         fig = C.map_figure(Mp, "cluster", highlight=search, labels=cl_names, basemap=data.basemap())
         ui.unit("צבע = אשכול הרכב הפשיעה (ראו הטבלה למטה). רשויות חריגות מוצגות כמו שאר חברי האשכול שלהן; ההסבר עליהן מתחת למפה. לחיצה על פריט במקרא מסתירה או מציגה אותו.")
     ui.chart(fig, key="q2_map")
-    if not mode.startswith("רבעוני") and outl:
-        st.markdown(outlier_text(K, info, Mx.outlier_profiles(A, labels, outl, CATS, info), meta.get("flagged_quarters", {})), unsafe_allow_html=True)
-    ui.note("כל רשות מוצגת כנקודה אחת: מרכז היישוב או משרדי המועצה. <b>נווה מדבר</b> מוצגת במיקום של ביר הדאג', היישוב הגדול שלה; הנקודה מייצגת את המועצה לצורך ההצגה ולא את כל שטח השיפוט. "
+    if not mode.startswith("רביעוני") and outl:
+        ui.md_at(st, outlier_text(K, info, Mx.outlier_profiles(A, labels, outl, CATS, info), meta.get("flagged_quarters", {})), unsafe_allow_html=True)
+    ui.note("כל רשות מוצגת כנקודה אחת: מרכז היישוב או משרדי המועצה. <b>נווה מדבר</b> מוצגת במיקום של ביר הדאג׳, היישוב הגדול שלה; הנקודה מייצגת את המועצה לצורך ההצגה ולא את כל שטח השיפוט. "
             f"המיקום של {len(meta['coords_corrected'])} רשויות תוקן לפי מקורות מתועדים (data/reference/coordinate_corrections.json). רקע המפה: קווי המתאר של ישראל, יהודה ושומרון ועזה והמדינות השכנות, מתוך Natural Earth (נחלת הכלל). הרקע שמור בפרויקט ואינו נטען מהאינטרנט.")
 
     # ---- cluster profiles
-    st.markdown("#### מה מאפיין כל אשכול")
+    ui.md_at(st, "#### מה מאפיין כל אשכול")
     prof, ov = Mx.cluster_profiles(A, labels, CATS, LAB, info)
     words = Mx.separation_words(info["silhouette"])
     ui.finding(f"עם K={K}: גודלי האשכולות {', '.join(map(str, sorted(info['sizes'], reverse=True)))}. ההפרדה בין האשכולות <b>{words}</b> (מקדם צללית {info['silhouette']:.2f}); "
@@ -125,7 +124,7 @@ with tab_map:
                 ". הן נשארות באשכולות ובכל החישובים; ההסבר מופיע מתחת למפה כשהמפה צבועה לפי אשכולות.")
 
     # ---- PCA views
-    st.markdown("#### מבנה האשכולות בשני ממדים")
+    ui.md_at(st, "#### מבנה האשכולות בשני ממדים")
     sk = st.radio("מספר אשכולות חברתיים־כלכליים", [2, 3, 4, 5, 6], index=K - 2, horizontal=True, key="q2_sk")
     sinfo = CL["socio"]["by_k"][str(sk)]
     slabels = {k: int(v) for k, v in sinfo["labels"].items()}
@@ -133,34 +132,34 @@ with tab_map:
     cw = [Mx.pca_axis_words(CL["crime"]["pca_loadings"], CL["crime"]["features"], LAB, i) for i in (0, 1)]
     sw = [Mx.pca_axis_words(CL["socio"]["pca_loadings"], CL["socio"]["features"], SOCIO_LAB, i) for i in (0, 1)]
     with p1:
-        st.markdown("**אשכולות הרכב הפשיעה**")
+        ui.md_at(st, "**אשכולות הרכב הפשיעה**")
         ui.chart(C.pca_scatter(CL["crime"]["pca"], labels, NAMES, CL["crime"]["pca_var"], cw, "אשכול", outliers=outl), key="q2_pca_c")
     with p2:
-        st.markdown("**אשכולות חברתיים־כלכליים (למ\"ס 2023)**")
-        ui.chart(C.pca_scatter(CL["socio"]["pca"], slabels, NAMES, CL["socio"]["pca_var"], sw, "אשכול חב\"כ", outliers=set(sinfo["tiny"]) | set(sinfo["far"])), key="q2_pca_s")
+        ui.md_at(st, "**אשכולות חברתיים־כלכליים (הלמ״ס 2023)**")
+        ui.chart(C.pca_scatter(CL["socio"]["pca"], slabels, NAMES, CL["socio"]["pca_var"], sw, "אשכול חברתי־כלכלי", outliers=set(sinfo["tiny"]) | set(sinfo["far"])), key="q2_pca_s")
 
     # ---- association
-    st.markdown("#### האם אשכול הפשיעה קשור למצב החברתי־כלכלי?")
+    ui.md_at(st, "#### האם אשכול הפשיעה קשור למצב החברתי־כלכלי?")
     ct = Mx.crosstab(labels, slabels)
     ui.finding(f"עוצמת הקשר: Cramér's V = <b>{ct['cramers_v']:.2f}</b> (קשר {Mx.strength_words(ct['cramers_v'])}; 0 = אין קשר, 1 = קשר מלא), "
-               f"מבחן חי-בריבוע p={ct['p']:.1g}, {ct['n']} רשויות שיש להן את שני הסיווגים.")
+               f"מבחן חי בריבוע p={ct['p']:.1g}, {ct['n']} רשויות שיש להן את שני הסיווגים.")
     ui.unit("כל שורה היא אשכול פשיעה, וסכומה 100%: איזה חלק מהרשויות שלו נמצא בכל אשכול חברתי־כלכלי. בסוגריים: מספר הרשויות. n = מספר הרשויות בשורה או בעמודה.")
     ui.chart(C.crosstab_heatmap(ct), key="q2_heat")
     no_socio = A[A["key"].isin(set(labels) - set(slabels))]
     if len(no_socio):
         miss = lambda r: ", ".join(SOCIO_LAB[v] for v in SOCIO_LAB if pd.isna(r[v]))
-        ui.note(f"<b>{len(labels)} רשויות באשכולות הפשיעה, {ct['n']} כאן:</b> " + "; ".join(f"{r['name']} (חסר בקובץ הלמ\"ס 2023: {miss(r)})" for _, r in no_socio.iterrows()) +
+        ui.note(f"<b>{len(labels)} רשויות באשכולות הפשיעה, {ct['n']} כאן:</b> " + "; ".join(f"{r['name']} (חסר בקובץ הלמ״ס 2023: {miss(r)})" for _, r in no_socio.iterrows()) +
                 ". שתיהן מועצות מקומיות שהוקמו אחרי 2021, ולכן אין להן אשכול חברתי־כלכלי של מדד 2021 בקובץ הזה. "
                 "הן נשארות באשכולות הפשיעה, במפה ובטבלה, ואינן באשכולות החברתיים־כלכליים ובטבלה הזו. מאותה סיבה הן חסרות גם בשורות 2023 של שאלה 1.")
     if ct["min_expected"] < 5:
         ui.note(f"בחלק מהמשבצות הספירה הצפויה קטנה מ-5 (הקטנה: {ct['min_expected']:.1f}), ולכן ערך p הוא קירוב בלבד.")
 
     with st.expander("איך נוצרו האשכולות ואיך קוראים את התרשימים"):
-        st.markdown(f"""
+        ui.md_at(st, f"""
 - **איך נוצרו האשכולות:** לכל רשות חישבנו איזה חלק מרשומות העבירה שלה שייך לכל אחת משבע הקטגוריות. החלקים תוקננו (ממוצע 0, סטיית תקן 1), והרשויות חולקו ל-K קבוצות באלגוריתם K-Means, כמו בעבודה המקורית. כך שתי רשויות באותו אשכול דומות ב**הרכב** העבירות, לא בכמות.
 - **מה כל נקודה בפיזור:** רשות אחת. צבע הנקודה = האשכול שלה. טבעת = רשות חריגה.
 - **מה הצירים:** PCA מסכם את שבעת החלקים לשני צירים שמסבירים יחד {sum(CL['crime']['pca_var']) * 100:.0f}% מההבדלים בין הרשויות. ציר 1 מבדיל בעיקר בין {cw[0]}, וציר 2 בין {cw[1]}. מרחק בין נקודות = שוני בהרכב. לצירים אין יחידות.
-- **הפיזור החברתי־כלכלי** בנוי באותה דרך מחמשת המשתנים של הלמ\"ס (אשכול, שכר, דמי אבטלה, יחס תלות, בעלי תואר), אותו קובץ כמו בחלק 1. ציר 1 שם מבדיל בעיקר בין {sw[0]}.
+- **הפיזור החברתי־כלכלי** בנוי באותה דרך מחמשת המשתנים של הלמ״ס (אשכול, שכר, דמי אבטלה, יחס תלות, בעלי תואר), אותו קובץ כמו בחלק 1. ציר 1 שם מבדיל בעיקר בין {sw[0]}.
 - **מה מאפיין אשכול:** בטבלה. "פי 2.0" פירושו שהחלק הממוצע של הקטגוריה באשכול כפול מהחלק הממוצע בכל הרשויות.
 - **מפת החום:** כל שורה היא אשכול פשיעה. הצבע הוא אחוז הרשויות של השורה שנמצאות בכל אשכול חברתי־כלכלי, ולכן שורות בגדלים שונים ניתנות להשוואה (בספירות גולמיות אשכול גדול נראה "חזק" רק בגלל גודלו).
 - **תיאור מול קשר:** הטבלה מתארת את האשכולות. מפת החום ו-Cramér's V בודקים אם הם חופפים לאשכולות החברתיים־כלכליים. קשר כזה אינו מוכיח שהמצב הכלכלי גורם להרכב הפשיעה.
@@ -173,12 +172,12 @@ with tab_t:
     show = show.sort_values("rate", ascending=False).rename(columns={"name": "רשות", "status": "מעמד", "district": "מחוז", "population": "אוכלוסייה", "density": "צפיפות",
                                                                      "total": "רשומות 2022–2024", "rate": "שיעור לכל 1,000 בשנה", "cluster": "אשכול"} | {"n_" + c: LAB[c] for c in CATS})
     ui.table(show, key="q2_table", height=520, column_config={"שיעור לכל 1,000 בשנה": st.column_config.NumberColumn(format="%.1f"), "צפיפות": st.column_config.NumberColumn(format="%.0f")})
-    ui.note(f"צפיפות = אוכלוסייה ÷ שטח השיפוט (למ\"ס 2023), אותה הגדרה כמו בחלק 1. <b>ל-{len(no_d)} רשויות ביהודה ושומרון אין צפיפות:</b> "
-            f"הלמ\"ס אינה מפרסמת להן שטח שיפוט ({', '.join(no_d['name'])}). הן נמצאות במפה, באשכולות ובטבלה.")
+    ui.note(f"צפיפות = אוכלוסייה ÷ שטח השיפוט (הלמ״ס 2023), אותה הגדרה כמו בחלק 1. <b>ל-{len(no_d)} רשויות ביהודה ושומרון אין צפיפות:</b> "
+            f"הלמ״ס אינה מפרסמת להן שטח שיפוט ({', '.join(no_d['name'])}). הן נמצאות במפה, באשכולות ובטבלה.")
 
 with st.expander("הערות: מה נבדק, מה שונה מהמקור ומה המגבלות"):
     un = meta["unassigned"]
-    st.markdown(f"""
+    ui.md_at(st, f"""
 - **שיוך רשומות:** לפי סמל יישוב, ומועצות אזוריות לפי שם המועצה, כמו בחלק 1: {meta['authorities']} רשויות במקום 171 בהתאמת שמות. לא שויכו: {', '.join(f'{k} {v:,}' for k, v in un.items())}.
 - **צפיפות:** הגדרה אחת לכל הרשויות (אוכלוסייה ÷ שטח שיפוט). במקור עורבבו שתי הגדרות.
 - **נתונים חברתיים־כלכליים:** lamas_2023, אותו קובץ ואותן עמודות כמו בחלק 1 (במקור Lamas2022). האשכול החברתי־כלכלי הוא מדד 2021.
