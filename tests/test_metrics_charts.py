@@ -180,3 +180,30 @@ def test_cluster_profiles_sizes_and_outliers():
 def test_pca_axis_words():
     words = Mx.pca_axis_words(CL["crime"]["pca_loadings"], CL["crime"]["features"], LAB, 0)
     assert isinstance(words, str) and words
+
+
+def test_user_requests_9_12_axes_and_labels():
+    """9.12: the bubble chart is centred on "expected" and covers every bubble; the quarter panels' shared axis covers
+    75% of the values (the rest are edge arrows); the composition chart's "n authorities" labels are isolated right to left."""
+    import math
+    from crimeviz import q3_metrics as M3
+    from crimeviz.charts import q3 as C3
+    items = [{"id": str(k), "label": "x", "x": x, "y": y, "size": 10, "cat": "property", "faint": False, "hollow": False, "tip": ""}
+             for k, (x, y) in enumerate([(0.4, 0.7), (1.1, 1.05), (8.6, 1.2), (0.9, 0.3)])]
+    fig = C3.bubbles(items, [(d["x"], d["y"]) for d in items], ["a", "b", "c", "d"], "x", "y", {"property": "רכוש"}, 10)
+    xr, yr = fig["layout"]["xaxis"]["range"], fig["layout"]["yaxis"]["range"]
+    assert abs(xr[0] + xr[1]) < 1e-9 and abs(yr[0] + yr[1]) < 1e-9          # symmetric around log10(1) = 0
+    assert all(xr[0] <= math.log10(d["x"]) <= xr[1] and yr[0] <= math.log10(d["y"]) <= yr[1] for d in items)
+    ticks = fig["layout"]["xaxis"]["tickvals"]
+    gaps = [math.log10(b) - math.log10(a) for a, b in zip(ticks, ticks[1:])]
+    assert min(gaps) >= (xr[1] - xr[0]) / 10 - 1e-9                          # no crowding around 1
+    D3 = data.q3()
+    profc = M3.profile(D3, M3.category_entities(D3), "season", list(D3.complete_years()))
+    lo, hi = C3.quarter_range(profc)
+    devs = [abs(math.log(v["ratio"])) for q in (1, 2, 3, 4) for r in M3.signature(profc, q) for v in r["vals"]]
+    assert abs(lo * hi - 1) < 1e-9 and sum(d <= math.log(hi) + 1e-12 for d in devs) / len(devs) >= C3.COVER
+    smaller = [L for L in C3.LIMITS if L < hi]
+    assert all(sum(d <= math.log(L) for d in devs) / len(devs) < C3.COVER for L in smaller)   # the first that covers
+    comp = Mx.ses_composition(q1[q1["year"] == 2024], CATS)
+    top = C1.ses_composition(comp, CATS, LAB)["data"][0]
+    assert all(t == T.rtl(f"{n} רשויות") for t, n in zip(top["text"], comp["n"]))

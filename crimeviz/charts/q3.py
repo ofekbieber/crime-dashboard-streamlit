@@ -10,8 +10,8 @@ from .. import theme as T
 from ..q3_metrics import QUARTERS
 from .q1 import rgba
 
-RATIO_TICKS = [0.5, 2 / 3, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2, 3]
-RATIO_TEXT = ["−50%", "−33%", "−20%", "−10%", "0", "+10%", "+25%", "+50%", "×2", "×3"]
+RATIO_TICKS = [0.125, 0.25, 1 / 3, 0.5, 2 / 3, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2, 3, 4, 8]
+RATIO_TEXT = ["−88%", "−75%", "−67%", "−50%", "−33%", "−20%", "−10%", "0", "+10%", "+25%", "+50%", "×2", "×3", "×4", "×8"]
 
 
 def change_text(r):
@@ -23,7 +23,17 @@ def change_text(r):
 
 
 def _ratio_axis(title, lo, hi, **extra):
-    ticks = [(v, t) for v, t in zip(RATIO_TICKS, RATIO_TEXT) if lo * 0.98 <= v <= hi * 1.02]
+    """Log axis of ratios. Ticks are taken outward from 1 and skipped when closer than a tenth of the range to the
+    last one, so a wide range does not crowd (and rotate) the labels around 1 (9.12)."""
+    inside = [(v, t) for v, t in zip(RATIO_TICKS, RATIO_TEXT) if lo * 0.98 <= v <= hi * 1.02]
+    gap = (math.log10(hi) - math.log10(lo)) / 10
+    ticks = [(1, "0")] if lo <= 1 <= hi else []
+    for side in (sorted([p for p in inside if p[0] > 1]), sorted([p for p in inside if p[0] < 1], reverse=True)):
+        last = 0.0
+        for v, t in side:
+            if abs(math.log10(v)) - last >= gap:
+                ticks.append((v, t)); last = abs(math.log10(v))
+    ticks.sort()
     return T.axis(title, type="log", range=[math.log10(lo), math.log10(hi)], tickvals=[v for v, _ in ticks], ticktext=[t for _, t in ticks], **extra)
 
 
@@ -78,20 +88,23 @@ def full_matrix(pp, A):
     return {"data": [trace], "layout": lay}
 
 
-LIMITS = (1.15, 1.25, 1.5, 2.0)
+LIMITS = (1.1, 1.15, 1.25, 1.5, 2.0)
+COVER = 0.75
 
 
 def quarter_range(prof):
-    """One x range for the four quarter panels, so that they compare, chosen as in the original artifact
-    (50_section_quarterly.js): the first of 1.15 / 1.25 / 1.5 / 2 that covers 90% of the values, else 2.
-    Values beyond it are drawn as an arrow at the edge. Returns (1/limit, limit)."""
+    """One x range for the four quarter panels, so that they compare. The original artifact (50_section_quarterly.js)
+    took the first of 1.15 / 1.25 / 1.5 / 2 that covers 90% of the values; with these data that is ±20–25%, and
+    half of the values are within 3% of usual, so the rows looked empty (user, 9.12). Now: the first of
+    1.1 / 1.15 / 1.25 / 1.5 / 2 that covers 75% of the values, else 2. Values beyond it are drawn as an arrow at the
+    edge, and the bar of a median beyond it reaches the edge; the tooltip keeps the exact value. Returns (1/limit, limit)."""
     from ..q3_metrics import signature
     devs = sorted(abs(math.log(v["ratio"])) for q in (1, 2, 3, 4) for r in signature(prof, q) for v in r["vals"])
     if not devs:
         return 1 / 1.25, 1.25
-    pos = 0.9 * (len(devs) - 1)
-    q90 = devs[int(pos)] + (devs[min(int(pos) + 1, len(devs) - 1)] - devs[int(pos)]) * (pos - int(pos))
-    lim = next((L for L in LIMITS if math.log(L) >= q90), 2.0)
+    pos = COVER * (len(devs) - 1)
+    qv = devs[int(pos)] + (devs[min(int(pos) + 1, len(devs) - 1)] - devs[int(pos)]) * (pos - int(pos))
+    lim = next((L for L in LIMITS if math.log(L) >= qv), 2.0)
     return 1 / lim, lim
 
 
@@ -120,7 +133,8 @@ def quarter_panel(F, prof, years, b, lo, hi, highlight="flags", provisional=(), 
     ticktext = [(f"<b>{lab}</b>" if strong[lab] else f'<span style="color:{T.INK2}">{lab}</span>') for lab in labels]
     lay = T.base_layout(36 * len(rows) + 34, margin={"l": 16, "r": 4, "t": 28, "b": 6}, showlegend=False,
                         xaxis=T.axis(None, type="log", range=[L0 - pad, L1 + pad], side="top", showgrid=False, zeroline=False, showline=False,
-                                     tickvals=[lo, 1, hi], ticktext=[change_text(lo), "רגיל", change_text(hi)], ticks="",
+                                     tickvals=[lo, math.sqrt(lo), 1, math.sqrt(hi), hi],
+                                     ticktext=[change_text(lo), change_text(math.sqrt(lo)), "רגיל", change_text(math.sqrt(hi)), change_text(hi)], ticks="",
                                      tickfont={"size": 10.5, "color": T.INK3}, fixedrange=True),
                         yaxis=T.axis(None, type="linear", autorange=False, range=[len(rows) - 0.45, -0.75], showgrid=False, zeroline=False, showline=False,
                                      tickvals=list(range(len(rows))), ticktext=ticktext, side="right", ticks="", tickfont={"size": 12, "color": T.INK},
@@ -210,7 +224,9 @@ def quarter_panel(F, prof, years, b, lo, hi, highlight="flags", provisional=(), 
     if tx:
         data.append({"type": "scatter", "mode": "text", "x": tx, "y": ty, "text": tt, "textposition": "middle center", "hoverinfo": "skip",
                      "textfont": {"size": 10, "color": T.INK2}})
-    lay["shapes"] = [{"type": "line", "xref": "x", "yref": "paper", "x0": 1, "x1": 1, "y0": 0, "y1": 1, "line": {"color": T.AXIS, "width": 1.5}, "layer": "below"}]
+    lay["shapes"] = [{"type": "line", "xref": "x", "yref": "paper", "x0": v, "x1": v, "y0": 0, "y1": 1, "line": {"color": T.LINE, "width": 1, "dash": "dot"}, "layer": "below"}
+                     for v in (lo, math.sqrt(lo), math.sqrt(hi), hi)] + \
+                    [{"type": "line", "xref": "x", "yref": "paper", "x0": 1, "x1": 1, "y0": 0, "y1": 1, "line": {"color": T.AXIS, "width": 1.5}, "layer": "below"}]
     return {"data": data, "layout": lay}
 
 
@@ -220,8 +236,11 @@ def bubbles(items, frame, quad_labels, x_title, y_title, cat_labels, max_size, n
     One trace per offence character, so the legend shows and hides characters; the axes cover every bubble."""
     xs = [f[0] for f in frame] or [1]
     ys = [f[1] for f in frame] or [1]
-    lo_x, hi_x = min(min(xs), 0.9) / 1.08, max(max(xs), 1.1) * 1.08
-    lo_y, hi_y = min(min(ys), 0.9) / 1.08, max(max(ys), 1.1) * 1.08
+    # symmetric in log terms around "expected" (9.12): the crossing of the two axes is in the middle of the chart,
+    # where most bubbles are, instead of off to one side; the ranges still cover every bubble
+    mx = max(max(xs), 1 / min(xs), 1.1) * 1.08
+    my = max(max(ys), 1 / min(ys), 1.1) * 1.08
+    lo_x, hi_x, lo_y, hi_y = 1 / mx, mx, 1 / my, my
     sizeref = 2.0 * max_size / (46 ** 2)
     data = []
     ranked = sorted(items, key=lambda d: (not d.get("sel"), -(abs(math.log(d["x"])) + abs(math.log(d["y"]))) * (0 if d["faint"] else 1)))
@@ -248,7 +267,10 @@ def bubbles(items, frame, quad_labels, x_title, y_title, cat_labels, max_size, n
            {"x": math.log10(hi_x), "y": math.log10(lo_y), "xref": "x", "yref": "y", "text": quad_labels[1], "showarrow": False, "xanchor": "right", "yanchor": "bottom", "font": {"size": 11, "color": T.INK3}},
            {"x": math.log10(lo_x), "y": math.log10(lo_y), "xref": "x", "yref": "y", "text": quad_labels[2], "showarrow": False, "xanchor": "left", "yanchor": "bottom", "font": {"size": 11, "color": T.INK3}},
            {"x": math.log10(lo_x), "y": math.log10(hi_y), "xref": "x", "yref": "y", "text": quad_labels[3], "showarrow": False, "xanchor": "left", "yanchor": "top", "font": {"size": 11, "color": T.INK3}}]
-    lay = T.base_layout(560, xaxis=_ratio_axis(x_title, lo_x, hi_x), yaxis=_ratio_axis(y_title, lo_y, hi_y), shapes=shapes, annotations=ann)
+    lay = T.base_layout(600, xaxis=_ratio_axis(x_title, lo_x, hi_x), yaxis=_ratio_axis(y_title, lo_y, hi_y), shapes=shapes, annotations=ann)
+    # the legend above the plot with room of its own (it covered the "rose and stayed high" corner label, 9.12)
+    lay["margin"] = dict(lay["margin"], t=64)
+    lay["legend"] = dict(lay["legend"], y=1.06)
     return {"data": data, "layout": lay}
 
 
@@ -336,12 +358,12 @@ def trend_panel(label, periods, index_values, fit_index, banned, counts, fit_cou
     shapes += [{"type": "line", "xref": "x", "yref": "paper", "x0": a - 0.5, "x1": a - 0.5, "y0": 0, "y1": 1, "line": {"color": T.LINE, "width": 1, "dash": "dot"},
                 "layer": "below"} for _, a, _ in years[1:]]
     shapes.append({"type": "line", "xref": "paper", "x0": 0, "x1": 1, "y0": 100, "y1": 100, "line": {"color": T.AXIS, "width": 1.3}, "layer": "below"})
-    lay = T.base_layout(150, showlegend=False, margin={"l": 34, "r": 4, "t": 6, "b": 22}, hovermode="closest",
+    lay = T.base_layout(220, showlegend=False, margin={"l": 38, "r": 8, "t": 8, "b": 24}, hovermode="closest",
                         xaxis=T.axis(None, showgrid=False, zeroline=False, showline=False, range=[-0.6, n - 0.4], fixedrange=True,
                                      tickvals=[(a + b) / 2 for _, a, b in years], ticktext=[str(y) for y, _, _ in years], ticks="",
                                      tickfont={"size": 10, "color": T.INK2}, showspikes=True, spikemode="across", spikesnap="data",
                                      spikecolor=T.INK3, spikethickness=1, spikedash="solid"),
-                        yaxis=T.axis(None, range=[0, top * 1.08], showgrid=True, gridcolor=T.WASH, zeroline=False, showline=False, nticks=4,
+                        yaxis=T.axis(None, range=[0, top * 1.08], showgrid=True, gridcolor=T.WASH, zeroline=False, showline=False, nticks=5,
                                      tickfont={"size": 9.5, "color": T.INK3}, fixedrange=True),
                         shapes=shapes)
     return {"data": data, "layout": lay}

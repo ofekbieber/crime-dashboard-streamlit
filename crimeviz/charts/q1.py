@@ -71,17 +71,19 @@ def ses_composition(comp, cats, labels):
     ci_lo = [r - lo for r, (lo, hi) in zip(comp["rate"], comp["rate_ci"])]
     ci_hi = [hi - r for r, (lo, hi) in zip(comp["rate"], comp["rate_ci"])]
     top = {"type": "scatter", "mode": "markers+text", "x": x, "y": comp["rate"].tolist(), "xaxis": "x", "yaxis": "y", "name": "שיעור כולל משוקלל",
-           "marker": {"size": 11, "color": T.INK}, "text": [f"{n} רשויות" for n in comp["n"]], "textposition": "top center",
+           "marker": {"size": 11, "color": T.INK}, "text": [T.rtl(f"{n} רשויות") for n in comp["n"]], "textposition": "top center",
            "textfont": {"size": 11, "color": T.INK3},
            "error_y": {"type": "data", "symmetric": False, "array": ci_hi, "arrayminus": ci_lo, "color": T.INK3, "thickness": 1.2, "width": 4},
            "customdata": list(zip(comp["n"], [f"{p:,}" for p in comp["population"]], [f"{r:,}" for r in comp["records"]], comp["mean_rate"])),
-           "hovertemplate": "<b>אשכול %{x}</b><br>שיעור משוקלל: %{y:.1f} לכל 1,000<br>%{customdata[0]} רשויות, %{customdata[1]} תושבים, %{customdata[2]} רשומות"
-                            "<br>(ממוצע לא משוקלל של הרשויות: %{customdata[3]:.1f})<extra></extra>"}
+           # each line isolated right to left (theme.rtl): Plotly writes left to right, so "31 רשויות" came out "רשויות 31"
+           "hovertemplate": "<br>".join(T.rtl(t) for t in ["<b>אשכול %{x}</b>", "שיעור משוקלל: %{y:.1f} לכל 1,000",
+                                                            "%{customdata[0]} רשויות, %{customdata[1]} תושבים, %{customdata[2]} רשומות",
+                                                            "(ממוצע לא משוקלל של הרשויות: %{customdata[3]:.1f})"]) + "<extra></extra>"}
     bars = []
     for c in cats:
         bars.append({"type": "bar", "x": x, "y": comp["share_" + c].tolist(), "xaxis": "x", "yaxis": "y2", "name": labels[c],
                      "marker": {"color": T.CATEGORY[c], "line": {"color": T.SURFACE, "width": 1}},
-                     "hovertemplate": "<b>אשכול %{x}</b><br>" + labels[c] + ": %{y:.1f}% מהרשומות המסווגות<extra></extra>"})
+                     "hovertemplate": T.rtl("<b>אשכול %{x}</b>") + "<br>" + T.rtl(labels[c] + ": %{y:.1f}% מהרשומות המסווגות") + "<extra></extra>"})
     lay = T.base_layout(560, barmode="stack", bargap=0.18,
                         xaxis=T.axis("אשכול חברתי־כלכלי (1 = הנמוך ביותר), מדד 2021", anchor="y2", type="category"),
                         # room above the highest interval for the "n authorities" labels (they were cut off, 8.12)

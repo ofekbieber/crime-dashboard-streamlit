@@ -146,12 +146,15 @@ with tab_a:
     hl = st.radio("מה להדגיש", ["flags"] + list(years), format_func=lambda v: "חריגים ושבירות" if v == "flags" else str(v), horizontal=True, key="q3_hl")
     prov = {p["i"] for p in P if p["provisional"]}
     lo_r, hi_r = C.quarter_range(profc)
-    for b, col in enumerate(st.columns(4)):
-        qq = M.QUARTERS[b]
-        with col:
-            with st.container(border=True):
-                st.markdown(f'<div class="cv-qp-head"><b>{qq["label"]}</b><span>{qq["months"]}</span></div>', unsafe_allow_html=True)
-                ui.chart(C.quarter_panel(F, profc, list(years), b, lo_r, hi_r, hl, prov), key=f"q3_panel_{b + 1}")
+    # two by two (9.12): four in a row left a strip of about 150px, and the differences hugged the centre line.
+    # Q1 and Q2 on top, Q3 and Q4 below; the first column is on the right (right-to-left page). On a phone they stack.
+    for pair in ((0, 1), (2, 3)):
+        for b, col in zip(pair, st.columns(2)):
+            qq = M.QUARTERS[b]
+            with col:
+                with st.container(border=True):
+                    st.markdown(f'<div class="cv-qp-head"><b>{qq["label"]}</b><span>{qq["months"]}</span></div>', unsafe_allow_html=True)
+                    ui.chart(C.quarter_panel(F, profc, list(years), b, lo_r, hi_r, hl, prov, strip_px=420), key=f"q3_panel_{b + 1}")
     ring = lambda c, style: f'<span class="cv-dot" style="background:{c};box-shadow:{style}"></span>'
     bar = lambda c: f'<span class="cv-bar" style="background:{c}"></span>'
     items = []
@@ -165,7 +168,8 @@ with tab_a:
         items.append((f'<span class="cv-dot" style="background:{T.SURFACE};box-shadow:0 0 0 1.6px {T.INK2}"></span>', "רבעון ארעי"))
     ui.legend(items)
     ui.note(f"חריג: מרחק מהחציון של שאר השנים בין 5% הגדולים בגרף (מעל {F['unusualAt'] * 100:.0f}%). שבירה: שאר השנים באותו צד, והשנה הזו בצד השני או קרובה לרגיל (עד {F['noise'] * 100:.0f}%). "
-            f"הציר משותף לארבעת הרבעונים ({C.change_text(lo_r)} עד {C.change_text(hi_r)}), כדי שאפשר יהיה להשוות ביניהם.")
+            f"הציר משותף לארבעת הרבעונים ({C.change_text(lo_r)} עד {C.change_text(hi_r)}), כדי שאפשר יהיה להשוות ביניהם, ומכסה {C.COVER * 100:.0f}% מהערכים; "
+            "ערך רחוק יותר מוצג כחץ בקצה, והערך המדויק מופיע בחלונית.")
 
 # ---------------------------------------------------------------- B
 with tab_b:
@@ -242,7 +246,7 @@ with tab_c:
             "רצועה בהירה: רבעון של אירוע (" + ", ".join(e["label"] for e in M.EVENTS) + "). הציר האנכי מתחיל ב-0 בכל כרטיס.")
     banned = M.banned_periods(D)
     events = {D.pindex[e["period"]]: f"{e['label']} ({e['when']})" for e in M.EVENTS if e["period"] in D.pindex}
-    PER_ROW = 4   # as in the original grid (cards of at least 230px: four in a row on a wide screen)
+    PER_ROW = 2   # 9.12: two wide cards in a row, so each reads as a time series (four in a row were crowded)
     for title, lst_ in (("עלו", ups), ("ירדו", downs)):
         st.markdown(f"**{title}** <span style='color:{T.INK3}'>({len(lst_)} סוגים עומדים בתנאי" +
                     (f", מוצגים {M.TRENDS['perSide']} החדים" if len(lst_) > M.TRENDS["perSide"] else "") + ")</span>", unsafe_allow_html=True)
