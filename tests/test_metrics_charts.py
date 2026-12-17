@@ -160,7 +160,7 @@ def test_cluster_profiles_sizes_and_outliers():
 
 def test_bubble_axes_quarter_range_and_composition_labels():
     """The bubble chart is centred on "expected" and covers every bubble; the quarter panels' shared axis covers 75% of
-    the values (the rest are edge arrows); the composition chart's "n authorities" labels read right to left."""
+    the values (the rest are edge arrows); the composition chart labels each cluster with its number of authorities."""
     import math
     from crimeviz import q3_metrics as M3
     from crimeviz.charts import q3 as C3
@@ -182,4 +182,5 @@ def test_bubble_axes_quarter_range_and_composition_labels():
     assert all(sum(d <= math.log(L) for d in devs) / len(devs) < C3.COVER for L in smaller)   # the first that covers
     comp = Mx.ses_composition(q1[q1["year"] == 2024], CATS)
     top = C1.ses_composition(comp, CATS, LAB)["data"][0]
-    assert all(t == T.rtl("רשות אחת" if n == 1 else f"{n} רשויות") for t, n in zip(top["text"], comp["n"]))
+    assert top["text"] == [str(n) for n in comp["n"]]
+    assert all(cd[0] == ("רשות אחת" if n == 1 else f"{n} רשויות") for cd, n in zip(top["customdata"], comp["n"]))

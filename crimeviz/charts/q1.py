@@ -62,7 +62,7 @@ def ses_composition(comp, cats, labels):
     ci_lo = [r - lo for r, (lo, hi) in zip(comp["rate"], comp["rate_ci"])]
     ci_hi = [hi - r for r, (lo, hi) in zip(comp["rate"], comp["rate_ci"])]
     top = {"type": "scatter", "mode": "markers+text", "x": x, "y": comp["rate"].tolist(), "xaxis": "x", "yaxis": "y", "name": "שיעור כולל משוקלל",
-           "marker": {"size": 11, "color": T.INK}, "text": [T.rtl(n_text) for n_text in n_texts], "textposition": "top center",
+           "marker": {"size": 11, "color": T.INK}, "text": [str(n) for n in comp["n"]], "textposition": "top center",
            "textfont": {"size": 11, "color": T.INK3},
            "error_y": {"type": "data", "symmetric": False, "array": ci_hi, "arrayminus": ci_lo, "color": T.INK3, "thickness": 1.2, "width": 4},
            "customdata": list(zip(n_texts, [f"{p:,}" for p in comp["population"]])),
@@ -75,14 +75,14 @@ def ses_composition(comp, cats, labels):
                      "hovertemplate": T.rtl("<b>אשכול %{x}</b>") + "<br>" + T.rtl(labels[c] + ": %{y:.1f}% מהרשומות המסווגות") + "<extra></extra>"})
     lay = T.base_layout(560, barmode="stack", bargap=0.18,
                         xaxis=T.axis("אשכול חברתי־כלכלי (1 = הנמוך ביותר), מדד 2021", anchor="y2", type="category"),
-                        # room above the highest interval for the "n authorities" labels
+                        # room above the highest interval for the number of authorities
                         yaxis=T.axis("שיעור לכל 1,000", domain=[0.66, 1.0],
                                      range=[0, max([h + r for h, r in zip(ci_hi, comp["rate"])] or [1]) * 1.3]),
                         yaxis2=T.axis("הרכב (% מהרשומות המסווגות)", domain=[0.0, 0.56], range=[0, 100], ticksuffix="%"),
                         legend={"orientation": "h", "yanchor": "top", "y": -0.16, "xanchor": "right", "x": 1, "font": {"size": 12}, "traceorder": "normal"})
     lay["margin"] = {"l": 64, "r": 24, "t": 36, "b": 110}
     lay["annotations"] = [
-        {"xref": "paper", "yref": "paper", "x": 1, "y": 1.06, "xanchor": "right", "showarrow": False, "text": "<b>כמה:</b> שיעור כולל משוקלל (נקודה) וטווח 95%", "font": {"size": 12, "color": T.INK2}},
+        {"xref": "paper", "yref": "paper", "x": 1, "y": 1.06, "xanchor": "right", "showarrow": False, "text": "<b>כמה:</b> שיעור כולל משוקלל (נקודה), טווח 95% ומספר הרשויות", "font": {"size": 12, "color": T.INK2}},
         {"xref": "paper", "yref": "paper", "x": 1, "y": 0.6, "xanchor": "right", "showarrow": False, "text": "<b>איזה:</b> הרכב שבע הקטגוריות, באחוזים", "font": {"size": 12, "color": T.INK2}},
     ]
     return {"data": [top] + bars, "layout": lay}
