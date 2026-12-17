@@ -1,10 +1,8 @@
-"""
-ui.py — the page building blocks shared by every research question: header, finding, unit line, notes, chart
-and table wrappers, the filter bar. Keeps titles, explanations and filters in the same format and place everywhere.
-"""
+"""Page building blocks shared by every page: header, finding, reading line, chart and table wrappers, filter bar.
+Every text goes through bidi.html, so numbers, ranges and labels such as Q4 2023 keep their order in Hebrew."""
 import html
-import inspect
 
+import pandas as pd
 import streamlit as st
 
 from . import bidi, theme
@@ -26,7 +24,7 @@ def finding(text_html):
 
 
 def unit(text):
-    """What the chart below counts."""
+    """The short "how to read" line under a chart."""
     st.markdown(f'<p class="cv-unit">{bidi.html(html.escape(text))}</p>', unsafe_allow_html=True)
 
 
@@ -45,9 +43,7 @@ def md(text_md):
     st.markdown(bidi.html(text_md), unsafe_allow_html=True)
 
 
-# Every page text goes through bidi.html (9.12): in a right-to-left paragraph a signed number, a range or a
-# label such as Q4 2023 is reordered by the browser unless it is isolated. The pages call these instead of
-# st.markdown / st.caption / st.info / st.warning directly (also on a column: md_at(col, ...)).
+# the pages call these instead of st.markdown / st.caption / st.info / st.warning (md_at also on a column)
 def md_at(where, body, **kw):
     where.markdown(bidi.html(body), **kw)
 
@@ -82,32 +78,37 @@ def legend(items):
     st.markdown('<div class="cv-legend">' + "".join(f'<span>{mark}{bidi.html(html.escape(label))}</span>' for mark, label in items) + "</div>", unsafe_allow_html=True)
 
 
-def _stretch_kwargs(fn):
-    """width="stretch" on Streamlit versions that have it, use_container_width=True on older ones."""
-    try:
-        params = inspect.signature(fn).parameters
-    except (TypeError, ValueError):
-        params = {}
-    if "width" in params and params["width"].default in ("stretch", "content"):
-        return {"width": "stretch"}
-    return {"use_container_width": True}
-
-
 PLOTLY_CONFIG = {"displaylogo": False, "responsive": True, "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d"]}
 
 
 def chart(fig, key=None):
-    # theme=None: the figure keeps the project's own colours and fonts instead of Streamlit's chart theme.
-    # bidi.figure: Plotly writes all chart text left to right; every Hebrew line gets a right-to-left base and
-    # numbers, ranges and period labels are isolated (9.12).
-    st.plotly_chart(bidi.figure(fig), config=PLOTLY_CONFIG, key=key, theme=None, **_stretch_kwargs(st.plotly_chart))
+    # theme=None keeps the project's colours and fonts; bidi.figure gives Hebrew chart text a right-to-left base
+    st.plotly_chart(bidi.figure(fig), config=PLOTLY_CONFIG, key=key, theme=None, width="stretch")
 
 
-def table(df, key=None, height=None, column_config=None):
-    kw = _stretch_kwargs(st.dataframe)
-    if height:
-        kw["height"] = height
-    st.dataframe(df, hide_index=True, column_config=column_config, key=key, **kw)
+def table(df, key=None, height=None, column_config=None, decimals=None):
+    """A table with thousands separators and "—" for missing values. Numbers show no decimals when every value is
+    whole and one otherwise, unless decimals = {column: digits} says so."""
+    df = pd.DataFrame(df)
+    decimals = decimals or {}
+    fmt = {}
+    for c in df.columns:
+        if pd.api.types.is_bool_dtype(df[c]):
+            continue
+        if pd.api.types.is_numeric_dtype(df[c]):
+            vals = df[c].dropna()
+            d = decimals.get(c, 0 if (vals % 1 == 0).all() else 1)
+            fmt[c] = (lambda d: lambda v: f"{v:,.{d}f}")(d)
+        else:
+            df[c] = df[c].replace("", None)
+    styler = df.style.format(na_rep="—").format(fmt, na_rep="—")
+    st.dataframe(styler, hide_index=True, column_config=column_config, key=key, width="stretch", placeholder="—",
+                 **({"height": height} if height else {}))
+
+
+def count(n, one, many):
+    """'רשות אחת' for one, '12 רשויות' otherwise."""
+    return one if n == 1 else f"{n:,} {many}"
 
 
 def filter_bar(n):

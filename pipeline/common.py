@@ -1,18 +1,5 @@
-"""
-common.py — definitions shared by every pipeline step (one place, so the three research questions use the
-same rules).
-
-Valid offence record  a row of the police files whose offence group is not -1 ("input error") or 1300
-                      ("definition clauses"): those two are not offences (team decision 10). Applies to all parts.
-Offence classes       the seven offence characters of config/categories.json (team decision 9): a type-level
-                      override wins over the group; group 1200 ("other offences") has no character and is kept as
-                      "other", so classes + other = all valid records.
-Authorities           the CBS local-authority table (lamas_YYYY.xlsx, sheet 2): one row per authority. Key = status +
-                      code, because CBS numbers regional councils separately and a code can be both (e.g. 31).
-Matching              cities and local councils by settlement code (YeshuvKod); regional councils by the council name
-                      in municipalName ("מועצה אזורית X"), spelling-insensitive. Records with no settlement, "no
-                      municipal status" and two industrial zones stay unassigned and are reported.
-"""
+"""Definitions shared by every pipeline step: valid offence records, the seven offence characters, the CBS authority
+table, and the matching of police records to authorities (settlement code; regional councils by council name)."""
 import glob, json, os, re, unicodedata
 import numpy as np
 import pandas as pd
@@ -137,7 +124,7 @@ def assign(records, A):
 
 def coordinates(A):
     """lat, lon, source per authority: data/reference/coordinate_corrections.json (checked corrections with
-    sources) first, then city_coordinates.csv (geopy, part 2) by spelling-insensitive name."""
+    sources) first, then city_coordinates.csv by spelling-insensitive name."""
     co = pd.read_csv(os.path.join(REF_DIR, "city_coordinates.csv"))
     cmap = {loose(r["YeshuvRaw"]): (float(r["Lat"]), float(r["Lon"])) for _, r in co.dropna(subset=["Lat", "Lon"]).iterrows()}
     fix = json.load(open(os.path.join(REF_DIR, "coordinate_corrections.json"), encoding="utf-8"))

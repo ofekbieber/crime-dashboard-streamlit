@@ -1,28 +1,8 @@
-"""
-build_q2.py — data for research question 2 (physical and spatial characteristics).
-
-Rows          the local authorities of lamas_2023 (257). Population: end of 2023, the middle of 2022-2024.
-Offences      valid police records 2022-2024 assigned with common.assign; counts by offence character + other.
-Rate          records / (population x 3) x 1,000 (per 1,000 residents per year, as in part 2).
-Density       population / jurisdiction area (lamas_2023 columns 12 / 10). Judea and Samaria authorities have no
-              jurisdiction area in the CBS file, so they have no density (team decision 8: kept out of the density
-              charts, kept everywhere else).
-Socio         lamas_2023, the same file and columns as part 1 (team decision 7): SES cluster (index 2021), average
-              wage of salaried employees (2022), % receiving unemployment benefits, dependency ratio, % degree holders.
-Clusters      as in part 2: StandardScaler on the shares of the seven characters, KMeans(K, random_state=42,
-              n_init=10), K = 2..6, PCA(2). Per K: sizes, silhouette, stability (mean adjusted Rand index against 20
-              other seeds) and outlier flags. Outliers stay in the computation (team decision 4); they are only
-              flagged: "tiny" = member of a cluster with fewer than 3 authorities, "far" = distance from its own
-              cluster centre with a robust z-score above FAR_Z = 6 (median and MAD of all distances). Distances are
-              right-skewed, so the usual 3.5 flags the continuous tail (11 authorities at K=3, all between 3.8 and
-              4.7); above 6 only authorities clearly apart remain (at K=3: Eshkol 22.7, Basma 13.3, Beit El 9.0).
-              The same for the socio-economic variables.
-Output        data/processed/q2_authorities.csv, q2_clusters.json, q2_meta.json
-"""
+"""Data for research question 2: authorities of the 2023 CBS file with their records 2022-2024, rate, density, socio-
+economic variables, and K-means clusters of the offence shares (K = 2..6) with outlier flags (docs/DATA.md)."""
 import os
 import numpy as np
 from scipy.optimize import linear_sum_assignment
-import pandas as pd
 from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
 from sklearn.metrics import adjusted_rand_score, silhouette_score
@@ -32,7 +12,7 @@ import common as C
 YEARS = [2022, 2023, 2024]
 KS = [2, 3, 4, 5, 6]
 SOCIO = ["ses", "wage", "unemp", "dependency", "acad"]
-FAR_Z = 6.0
+FAR_Z = 6.0   # "far" outlier: robust z-score of the distance to its cluster centre above this (median and MAD)
 
 
 def density_group(d):

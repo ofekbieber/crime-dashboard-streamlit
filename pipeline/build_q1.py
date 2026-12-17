@@ -1,18 +1,5 @@
-"""
-build_q1.py — data for research question 1 (socio-economic and urban characteristics).
-
-Rows       part 1's merged file data/raw/cbs/crime_x_cbs_main_en.csv after the filters of its pre_processing.py
-           (population, SES cluster and rate present; population over 1,000): one row per authority and year
-           (2023, 2024). The file has no processing script; this step rebuilds and checks it:
-             * offences by police group, recounted from the police files with common.assign, must equal the
-               merged file's off_* columns in every row (written to meta.count_check);
-             * the CBS columns must equal lamas_<year>.xlsx (tests/test_sources.py).
-Offences   valid records (common.NOT_OFFENCES removed), by the seven offence characters + "other".
-Survey     CBS social survey, sheet "נתוני הסקר החברתי" of the same year's file (2023 -> lamas_2023,
-           2024 -> lamas_2024), columns 5 (satisfaction with the area), 23 (feeling safe walking alone in the
-           dark) and 29 (satisfaction with life); matched by name without part 1's Herzliya replacement.
-Output     data/processed/q1_authorities.csv, data/processed/q1_meta.json
-"""
+"""Data for research question 1: one row per authority and year (2023, 2024) from the merged CBS file, with offences
+recounted from the police files and checked against it, and the CBS social survey of the same year."""
 import os
 import pandas as pd
 import common as C

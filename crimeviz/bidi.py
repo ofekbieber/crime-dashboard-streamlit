@@ -1,24 +1,6 @@
-"""
-bidi.py — Hebrew with numbers, one way everywhere (9.12).
-
-The problem. A browser lays out mixed Hebrew and numbers with the Unicode bidirectional algorithm, starting from the
-base direction of the paragraph:
-  * The Streamlit page is right to left, but a signed number or a range still comes out wrong there: "−12%" shows as
-    "12%−", "19.0–25.3" as "25.3–19.0", and "'21" as "21'".
-  * Plotly writes all chart text (tooltips, legends, axis titles, labels) in SVG with a left-to-right base, whatever
-    the page says. "31 רשויות" then shows as "רשויות 31", and punctuation lands on the wrong side. CSS direction: rtl
-    on the page does not reach this text (checked in the browser).
-
-The fix, in the presentation layer only (the data are never changed):
-  * Every piece that must read left to right is wrapped in LRI ... PDI (invisible): ranges, signed numbers and
-    multipliers, period labels such as "Q4 2023" or "'21", and the formatted numbers Plotly inserts in a tooltip
-    (%{y:.1f}).
-  * In a chart, every line that contains Hebrew is wrapped in RLI ... PDI, so it gets a right-to-left base. Tooltips
-    are split at <br> and each line is wrapped on its own (a line is a separate run for Plotly).
-  * figure() applies this to every text field of a Plotly figure; ui.chart() calls it for every chart, and the ui text
-    helpers call html() for page text.
-Text that is already isolated is left as it is; applying the functions twice changes nothing.
-"""
+"""Hebrew with numbers in one way everywhere. LTR pieces (signed numbers, ranges, Q4 2023, '21) are wrapped in
+LRI ... PDI and Hebrew chart lines in RLI ... PDI, because Plotly writes chart text left to right whatever the page
+says. figure() does this for every text field of a figure, html() for page text; applying it twice changes nothing."""
 import re
 
 LRI, RLI, PDI = "⁦", "⁧", "⁩"

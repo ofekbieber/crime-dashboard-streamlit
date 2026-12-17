@@ -1,7 +1,7 @@
 """Home page: the three research questions and the data behind them."""
 import streamlit as st
 
-from crimeviz import data, metrics as Mx, theme as T, ui
+from crimeviz import data, metrics as Mx, ui
 
 q1, q2, q2m, D = data.q1(), data.q2(), data.q2_meta(), data.q3()
 ui.md_at(st, '<p class="cv-eyebrow">פרויקט ויזואליזציית מידע · נתוני משטרת ישראל והלמ״ס</p>', unsafe_allow_html=True)
@@ -35,5 +35,4 @@ for col, (t, q, page, unit) in zip(cols, cards):
 st.write("")
 ui.md_at(st, "#### קטגוריות העבירה")
 ui.md_at(st, " ".join(f'{ui.chip(c["color"])}{c["label"]}&nbsp;&nbsp;' for c in data.categories()), unsafe_allow_html=True)
-ui.caption_at(st, "אותו צבע לאותה קטגוריה בכל התרשימים. מה כולל כל קטגוריה: בעמוד \"נתונים והגדרות\".")
-ui.note("כל המספרים מחושבים מקובצי המקור (משטרת ישראל, הלמ״ס) בתהליך העיבוד שבתיקייה pipeline/. הדאשבורד מתאר קשרים ואינו מוכיח סיבתיות.")
+ui.caption_at(st, "אותו צבע לאותה קטגוריה בכל התרשימים. מה כולל כל קטגוריה, ההגדרות והמגבלות: בעמוד \"נתונים והגדרות\".")

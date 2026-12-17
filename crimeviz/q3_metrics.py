@@ -1,23 +1,12 @@
-"""
-q3_metrics.py — the computations of research question 3 (crime over time), ported from the JavaScript of the
-original sub-question 3 page (src/js/10_data.js and 20_metrics.js). Same formulas, same constants, same random
-generator (mulberry32 with the same seed), so the numbers equal the original page; tests/test_q3_port.py compares
-them with values produced by the original code.
-
-Units: an offence type counts cases (a case never repeats a type, so records == cases for one type); the seven
-offence characters and "all cases" count distinct cases; the quarterly composition (section A) uses records,
-because shares must add up to 100%.
-No Streamlit here: plain functions on plain data, cached by the caller.
-"""
+"""Computations for research question 3 (crime over time): quarterly profiles, direction agreement, flags,
+the event window and long-term trends. Plain functions on plain data; the pages cache them."""
 from __future__ import annotations
 
 import math
 import re
 from dataclasses import dataclass, field
 
-import numpy as np
-
-# ---- configuration (00_core.js of the original page)
+# ---- configuration
 QUARTERS = [
     {"q": 1, "label": "Q1", "months": "ינואר–מרץ"}, {"q": 2, "label": "Q2", "months": "אפריל–יוני"},
     {"q": 3, "label": "Q3", "months": "יולי–ספטמבר"}, {"q": 4, "label": "Q4", "months": "אוקטובר–דצמבר"},
@@ -28,14 +17,14 @@ EVENTS = [
     {"id": "leb", "label": "המלחמה בלבנון", "when": "ספטמבר–נובמבר 2024", "period": "2024-Q4"},
     {"id": "iran", "label": "המלחמה עם איראן", "when": "יוני 2025", "period": "2025-Q2"},
 ]
-STATS = {"permutations": 2000, "seed": 20231007, "pseudo": 0.5, "farMin": 1.2, "lowBase": 20}
+STATS = {"pseudo": 0.5, "farMin": 1.2, "lowBase": 20}
 MIN_VOLUME = 25            # offence types with fewer cases in a typical quarter are left out of sections A and B
 EVENT_WINDOW = (-7, 3)
 RANGE_WITHIN_YEAR = True   # the normal range uses only quarter pairs inside one year (one police file)
 TRENDS = {"minMedian": 40, "minR2": 0.5, "minYearly": 0.08, "perSide": 5, "exclude": ["301"]}
 
 
-# ---- small helpers with the original's semantics
+# ---- small helpers
 def median(a):
     v = sorted(x for x in a if x is not None and math.isfinite(x))
     if not v:
@@ -57,23 +46,7 @@ def quantile(sorted_vals, p):
     return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (i - lo)
 
 
-def mulberry32(seed):
-    """The page's random generator (U.rng): identical sequence for the same seed."""
-    state = [seed & 0xFFFFFFFF]
-
-    def imul(a, b):
-        return ((a & 0xFFFFFFFF) * (b & 0xFFFFFFFF)) & 0xFFFFFFFF
-
-    def rnd():
-        state[0] = (state[0] + 0x6D2B79F5) & 0xFFFFFFFF
-        t = state[0]
-        t = imul(t ^ (t >> 15), t | 1)
-        t ^= (t + imul(t ^ (t >> 7), t | 61)) & 0xFFFFFFFF
-        return ((t ^ (t >> 14)) & 0xFFFFFFFF) / 4294967296
-    return rnd
-
-
-# ---- data (10_data.js)
+# ---- data
 @dataclass
 class Entity:
     id: str
@@ -236,87 +209,15 @@ def agreement(prof):
     return A
 
 
-def pair_kinds(prof, A):
-    """Direction agreement summarised by kind of pair (for the all-pairs view): the same quarter in different years,
-    different quarters in different years, and different quarters of the same year (tied by the yearly normalisation)."""
+def quarter_means(prof, A):
+    """Per quarter: the mean direction agreement between that quarter in every two different years."""
     pp = prof["pp"]
-    vals = {"same_quarter": [], "different": [], "same_year": []}
-    for a in range(len(pp)):
-        for b in range(a + 1, len(pp)):
-            kind = "same_year" if pp[a]["year"] == pp[b]["year"] else ("same_quarter" if pp[a]["q"] == pp[b]["q"] else "different")
-            vals[kind].append(A[a][b])
-    return {k: {"n": len(v), "mean": float(np.mean(v)), "median": float(np.median(v)), "min": float(min(v)), "max": float(max(v)),
-                "below_half": int(sum(x < 0.5 for x in v))}
-            for k, v in vals.items() if v}
-
-
-def pair_agree(prof, a, b):
-    """Each type's part in the agreement of periods a and b."""
-    sw = sum(prof["w"])
-    rows = []
-    for t, d in enumerate(prof["Dv"]):
-        z = noise_zone(prof["ents"][t])
-        sa = 1 if d[a] > z else (-1 if d[a] < -z else 0)
-        sb = 1 if d[b] > z else (-1 if d[b] < -z else 0)
-        rows.append({"e": prof["ents"][t], "ra": math.exp(d[a]), "rb": math.exp(d[b]), "zone": math.exp(z) - 1, "weight": prof["w"][t] / sw,
-                     "state": "skip" if not sa or not sb else ("same" if sa == sb else "diff")})
-    return sorted(rows, key=lambda r: -r["weight"])
-
-
-def self_similarity(prof, M, exclude=()):
-    """Mean similarity of the same quarter in different years, with a permutation test (labels shuffled within years)."""
-    pp, n = prof["pp"], len(prof["pp"])
-    skip = set(exclude)
-    pairs = [(a, b, M[a][b]) for a in range(n) for b in range(a + 1, n) if pp[a]["year"] != pp[b]["year"] and a not in skip and b not in skip]
-
-    def stat(lab):
-        s, c = [0.0] * 5, [0] * 5
-        for a, b, r in pairs:
-            if lab[a] == lab[b]:
-                s[lab[a]] += r; c[lab[a]] += 1; s[4] += r; c[4] += 1
-        return [s[k] / c[k] if c[k] else None for k in range(5)]
-    obs = stat([p["q"] - 1 for p in pp])
-    rnd = mulberry32(STATS["seed"])
-    nulls, ge = [[] for _ in range(5)], [0] * 5
-    years = n // 4
-    lab = [0] * n
-    for _ in range(STATS["permutations"]):
-        for y in range(years):
-            perm = [0, 1, 2, 3]
-            for i in range(3, 0, -1):
-                j = math.floor(rnd() * (i + 1))
-                perm[i], perm[j] = perm[j], perm[i]
-            for q in range(4):
-                lab[y * 4 + q] = perm[q]
-        v = stat(lab)
-        for k, x in enumerate(v):
-            if x is not None:
-                nulls[k].append(x)
-                if x >= obs[k] - 1e-12:
-                    ge[k] += 1
     out = []
-    for k in range(5):
-        s = sorted(nulls[k])
-        out.append({"q": k + 1, "obs": obs[k], "lo": quantile(s, 0.025), "hi": quantile(s, 0.975), "p": (ge[k] + 1) / (STATS["permutations"] + 1)})
+    for q in (1, 2, 3, 4):
+        ks = [k for k, p in enumerate(pp) if p["q"] == q]
+        v = [A[a][b] for i, a in enumerate(ks) for b in ks[i + 1:] if pp[a]["year"] != pp[b]["year"]]
+        out.append(sum(v) / len(v) if v else None)
     return out
-
-
-def recurrence(D, ents, years):
-    """Per quarter: 'yes' (significant, also leaving out any single year), 'partial' (only with all years), 'no'."""
-    prof = profile(D, ents, "season", years)
-    self = self_similarity(prof, agreement(prof))
-    ys = sorted({p["year"] for p in prof["pp"]})
-    loo = None
-    if len(ys) >= 4:
-        loo = []
-        for y in ys:
-            pr = profile(D, ents, "season", [x for x in ys if x != y])
-            loo.append(self_similarity(pr, agreement(pr)))
-    res = []
-    for i, r in enumerate(self[:4]):
-        level = "no" if r["p"] >= 0.05 else ("yes" if not loo or all(l[i]["p"] < 0.05 for l in loo) else "partial")
-        res.append({**r, "level": level, "looP": [{"year": ys[k], "p": l[i]["p"]} for k, l in enumerate(loo)] if loo else None})
-    return res
 
 
 def signature(prof, q):
@@ -475,7 +376,7 @@ def trend(D, v):
 
 
 def trend_candidates(D):
-    """Offence types examined for steady trends (typical quarter of at least 40 cases; murder left out, as in the original)."""
+    """Offence types examined for steady trends: a typical quarter of at least 40 cases, murder (301) left out."""
     return [e for e in D.types() if volume(e) >= TRENDS["minMedian"] and e.code not in TRENDS["exclude"]]
 
 

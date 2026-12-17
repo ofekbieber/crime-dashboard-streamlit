@@ -10,7 +10,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, ROOT)
-from test_pages import run_page  # noqa: E402
 
 CFG = json.load(open(os.path.join(ROOT, "config", "categories.json"), encoding="utf-8"))
 IDS = [c["id"] for c in CFG["categories"]]
@@ -39,7 +38,7 @@ def test_same_categories_in_all_processed_data():
 
 
 def _plain(x):
-    """The figure as the reader sees it, without the bidi isolate marks the pages add (crimeviz/bidi.py)."""
+    """The figure as the reader sees it, without the invisible direction marks (crimeviz/bidi.py)."""
     if isinstance(x, str):
         return x.translate({c: None for c in (0x2066, 0x2067, 0x2068, 0x2069)})
     if isinstance(x, dict):
@@ -49,13 +48,17 @@ def _plain(x):
     return x
 
 
+def _charts(page):
+    from test_apptest import figures, run
+    return {k: _plain(f) for k, f in figures(run(page)).items()}
+
+
 def _category_traces(fig):
     return [t["name"] for t in fig["data"] if t.get("name") in LABELS or "מסווג" in str(t.get("name", "")) or t.get("name") == "אחר"]
 
 
 def test_category_charts_show_exactly_the_seven():
-    rec = run_page("q1_socioeconomic.py")
-    charts = {c["key"]: _plain(c["fig"]) for c in rec.charts}
+    charts = _charts("views/q1_socioeconomic.py")
     comp = _category_traces(charts["q1_comp"])
     assert set(comp) == LABELS and len(comp) == 7
     sk = charts["q1_sankey"]["data"][0]
@@ -66,8 +69,6 @@ def test_category_charts_show_exactly_the_seven():
 
 
 def test_residual_only_as_an_offence_type_in_question_3():
-    rec = run_page("q3_temporal.py")
-    bub = [_plain(c["fig"]) for c in rec.charts if c["key"] == "q3_bubbles"][0]
-    names = [t["name"] for t in bub["data"]]
+    names = [t["name"] for t in _charts("views/q3_temporal.py")["q3_bubbles"]["data"]]
     assert set(names) - LABELS <= {"לא מסווג (שאר עבירות)"}
     assert not any(n == "אחר" for n in names)

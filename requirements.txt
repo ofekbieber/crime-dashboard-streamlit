@@ -1,12 +1,7 @@
-# What the dashboard needs to run. Streamlit Community Cloud installs exactly these.
-# Pinned to the versions the app was tested with (8.12.2026, browser check passed), so that a new release cannot
-# change it under us. Starlette and uvicorn are Streamlit's web server: in August 2026 a new starlette release broke
-# apps on Community Cloud with an unpinned streamlit, so they are pinned too. Needs Python 3.12 or later.
-# scikit-learn and openpyxl are not here: clusters and CBS columns are computed in pipeline/, not in the app.
+# Python 3.12 or later
 streamlit==1.68.0
 plotly==6.9.0
 pandas==3.0.5
 numpy==2.5.3
-scipy==1.18.1
 starlette==1.7.0
 uvicorn==0.54.0

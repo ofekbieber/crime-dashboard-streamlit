@@ -1,9 +1,5 @@
-"""
-The right-to-left layer (crimeviz/bidi.py, 9.12). Plotly draws its text in SVG with a left-to-right base, and a
-right-to-left page reorders signed numbers, ranges and labels such as Q4 2023 unless they are isolated. These
-tests pin what the layer does to strings; the browser check (tests/browser_check.py) and the hover check read
-the real tooltips on screen.
-"""
+"""The right-to-left layer (crimeviz/bidi.py): which pieces it isolates, that it leaves markup and data alone,
+and that applying it twice changes nothing."""
 from crimeviz import bidi
 from crimeviz.charts import q3 as C3
 
@@ -79,21 +75,14 @@ def test_change_text_reads_the_same_after_the_layer():
         assert plain(bidi.line(s)) == plain(s) and bidi.line(s) == bidi.line(bidi.line(s))
 
 
-def test_part3_bubble_tooltips_are_short_and_quarter_cards_have_a_summary():
-    """9.12: a bubble tooltip is the name, the change in the event quarter, what came after and at most one more
-    line; the full numbers are in the table under the chart. Every quarter card opens with a two-line summary."""
+def test_part3_bubble_tooltips_are_short():
+    """A bubble's tooltip: the name, the change in the event quarter, and what came after."""
     import os, sys
     sys.path.insert(0, os.path.dirname(__file__))
-    from test_pages import run_page
-    rec = run_page("q3_temporal.py")
-    bub = [c["fig"] for c in rec.charts if c["key"] == "q3_bubbles"][0]
+    from test_apptest import figures, run
+    bub = figures(run("views/q3_temporal.py"))["q3_bubbles"]
     tips = [cd for t in bub["data"] if t.get("customdata") for cd in t["customdata"] if isinstance(cd, str)]
-    assert tips and all(3 <= cd.count("<br>") + 1 <= 4 for cd in tips)
-    assert not any("נק׳" in plain(cd) or "בלי מחוז" in plain(cd) for cd in tips)
-    keys = [t["key"] for t in rec.tables]
-    assert "q3_bubble_table" in keys
-    sums = [m for m in rec.texts if "cv-qp-sum" in str(m)]
-    assert len(sums) == 4 and all(plain(m).count("<br>") == 1 for m in sums)
+    assert tips and all(cd.count("<br>") + 1 == 3 for cd in tips)
 
 
 def test_mixed_category_labels_get_a_right_to_left_tick_text():

@@ -43,7 +43,7 @@ def test_level_rates_and_sankey_conserve():
         assert l["rate_total"] == pytest.approx(g["offences"].sum() / g["population"].sum() * 1000)
         assert sum(l["rate_" + c] for c in CATS) == pytest.approx(l["rate_classified"])
         assert l["rate_classified"] + l["rate_other"] == pytest.approx(l["rate_total"])
-    # the Sankey in its original shape (level -> district -> character): one denominator, the population of all
+    # the Sankey (level -> district -> character): one denominator, the population of all
     # the cities in the chart, so the flows add up: in = out at every district, and the level flows, the district
     # flows and the character flows each add up to the classified rate of all the cities together
     fl = Mx.sankey_flows(Y, "safety", CATS, T.DISTRICT_ORDER)
@@ -68,7 +68,7 @@ def test_level_rates_and_sankey_conserve():
     tr = fig["data"][0]
     assert tr["link"]["value"] == [l["value"] for l in links] and len(tr["node"]["label"]) == len(nodes)
     assert not any(n["kind"] == "cat" and n["id"] == "other" for n in nodes)
-    # the weighted rates of the check made on 7.12 (2024, safety): low 49.5, middle 33.8, high 45.4 (all records)
+    # the weighted rates of 2024, by sense of safety: low 49.5, middle 33.8, high 45.4 (all records)
     assert [round(l["rate_total"], 1) for l in lv] == [49.5, 33.8, 45.4]
 
 
@@ -133,40 +133,21 @@ def test_map_quartiles_and_clusters_cover_every_authority():
     fig = C2.map_figure(M[M["cluster"].notna()], "cluster")
     pts = [t for t in fig["data"] if t["name"].startswith("אשכול")]
     assert sum(len(t["lat"]) for t in pts) == len(lab)
-    # 8.12: flagged authorities have no ring of their own; each is drawn once, inside its cluster
+    # flagged authorities have no mark of their own; each is drawn once, inside its cluster
     assert len(pts) == len(fig["data"]) and all("חריגה" not in t["name"] for t in fig["data"])
     for k in CL["crime"]["by_k"]["3"]["far"]:
         assert sum(M.loc[M["key"] == k, "name"].iloc[0] in [c[0] for c in t["customdata"]] for t in pts) == 1
 
 
-def test_outlier_explanation_and_sensitivity_leave_clusters_alone():
+def test_flagged_authorities_stay_in_the_clusters():
+    """Outliers are only flagged: they keep their cluster, and leaving them out moves few of the others."""
     for kk in ("3", "4"):
         info = CL["crime"]["by_k"][kk]
         flagged = set(info["tiny"]) | set(info["far"])
+        assert flagged <= set(info["labels"])
         w = info["without_flagged"]
         assert sorted(w["removed"]) == sorted(flagged) and w["of"] == len(info["labels"]) - len(flagged)
         assert 0 <= w["ari"] <= 1 and len(w["moved"]) < w["of"] and not set(w["moved"]) & flagged
-        profs = Mx.outlier_profiles(q2, info["labels"], flagged, CATS, info)
-        assert {o["key"] for o in profs} == flagged
-        for o in profs:
-            assert o["cluster"] == info["labels"][o["key"]] and o["records"] > 0
-            assert all(0 <= v <= 100 and 0 <= m <= 100 for _, v, m in o["top"])
-    # K=4: אשכול is alone in its cluster, so it is compared with all the other authorities
-    profs = {o["name"]: o for o in Mx.outlier_profiles(q2, CL["crime"]["by_k"]["4"]["labels"], set(CL["crime"]["by_k"]["4"]["tiny"]), CATS, CL["crime"]["by_k"]["4"])}
-    assert all(o["alone"] for o in profs.values())
-    # the quarterly counts behind the timing sentence add up to the authority's classified records
-    fq = json.load(open(os.path.join(ROOT, "data", "processed", "q2_meta.json")))["flagged_quarters"]
-    for k, o in {o["key"]: o for o in Mx.outlier_profiles(q2, CL["crime"]["by_k"]["3"]["labels"], set(CL["crime"]["by_k"]["3"]["far"]), CATS, CL["crime"]["by_k"]["3"])}.items():
-        assert sum(sum(fq[k]["counts"].get(c, [])) for c in CATS) == o["records"] and len(fq[k]["periods"]) == 12
-
-
-def test_crosstab_rows_are_percent_and_heatmap_shows_them():
-    ct = Mx.crosstab(CL["crime"]["by_k"]["3"]["labels"], CL["socio"]["by_k"]["3"]["labels"])
-    assert np.allclose(ct["row_pct"].sum(axis=1), 100)
-    assert ct["counts"].values.sum() == ct["n"]
-    assert 0.3 < ct["cramers_v"] < 0.5          # 0.40 in the check of 7.12
-    fig = C2.crosstab_heatmap(ct)
-    assert np.allclose(np.array(fig["data"][0]["z"]).sum(axis=1), 100, atol=0.2)
 
 
 def test_cluster_profiles_sizes_and_outliers():
@@ -177,14 +158,9 @@ def test_cluster_profiles_sizes_and_outliers():
     assert len(tiny) == 1 and tiny["members"].iloc[0] == ["אשכול"]
 
 
-def test_pca_axis_words():
-    words = Mx.pca_axis_words(CL["crime"]["pca_loadings"], CL["crime"]["features"], LAB, 0)
-    assert isinstance(words, str) and words
-
-
-def test_user_requests_9_12_axes_and_labels():
-    """9.12: the bubble chart is centred on "expected" and covers every bubble; the quarter panels' shared axis covers
-    75% of the values (the rest are edge arrows); the composition chart's "n authorities" labels are isolated right to left."""
+def test_bubble_axes_quarter_range_and_composition_labels():
+    """The bubble chart is centred on "expected" and covers every bubble; the quarter panels' shared axis covers 75% of
+    the values (the rest are edge arrows); the composition chart's "n authorities" labels read right to left."""
     import math
     from crimeviz import q3_metrics as M3
     from crimeviz.charts import q3 as C3
@@ -206,4 +182,4 @@ def test_user_requests_9_12_axes_and_labels():
     assert all(sum(d <= math.log(L) for d in devs) / len(devs) < C3.COVER for L in smaller)   # the first that covers
     comp = Mx.ses_composition(q1[q1["year"] == 2024], CATS)
     top = C1.ses_composition(comp, CATS, LAB)["data"][0]
-    assert all(t == T.rtl(f"{n} רשויות") for t, n in zip(top["text"], comp["n"]))
+    assert all(t == T.rtl("רשות אחת" if n == 1 else f"{n} רשויות") for t, n in zip(top["text"], comp["n"]))

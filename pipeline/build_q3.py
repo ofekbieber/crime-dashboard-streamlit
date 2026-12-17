@@ -1,19 +1,6 @@
-"""
-build_q3.py — data for research question 3 (crime over time), from the police files to one compact JSON.
-
-Ported from the sub-question 3 pipeline (pipeline/build_data.py of the original project, kept unchanged in its own
-backup). One change (team decision 10): records of police groups -1 (input error) and 1300 (definition clauses) are
-removed before counting, as in questions 1 and 2. The number of records and cases removed per year is written to
-meta.excluded.
-
-Units
-  records = rows of the police file (one offence type inside a case)
-  cases   = distinct FictiveIDNumber (an investigation case; a case can hold several records)
-  Question 3 counts cases; a single offence type has records == cases (a case never repeats a type).
-Output  data/processed/q3_quarterly.json (same structure as the original crime_quarterly.json)
-"""
-import datetime, json, os, sys
-import pandas as pd
+"""Data for research question 3: quarterly counts of cases and records per offence type, character and district,
+from the police files, with input errors and definition clauses removed."""
+import datetime, os, sys
 import common as C
 
 DISTRICTS = {

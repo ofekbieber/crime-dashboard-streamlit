@@ -1,8 +1,5 @@
-"""
-data.py — loads the processed data (data/processed, written by pipeline/run_all.py). The dashboard reads only
-these small files, never the raw police files, so it fits the memory of Streamlit Community Cloud.
-Inside Streamlit every loader is cached; outside (tests) a plain in-process cache is used.
-"""
+"""Loads the processed data (data/processed, written by pipeline/run_all.py); the raw police files are never read
+here. Inside Streamlit every loader is cached; outside it (tests) a plain in-process cache is used."""
 import json
 import os
 from functools import lru_cache

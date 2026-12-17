@@ -1,8 +1,5 @@
-"""
-The data chain: source files -> processing -> joins -> measures. Each check recomputes a number by a route
-independent of the pipeline (other code, other joins) and compares it with the processed data the dashboard reads.
-Checks that need the raw police files are skipped when data/raw/police is empty (e.g. on GitHub).
-"""
+"""The data chain, checked by routes independent of the pipeline against the processed data the dashboard reads.
+Checks that need the raw police files are skipped when data/raw/police is empty."""
 import glob
 import json
 import os
@@ -76,7 +73,7 @@ def test_q2_socio_from_lamas_2023_as_in_q1():
 
 
 # ---------------------------------------------------------------- joins and counts
-def test_q1_police_counts_reproduce_part1_file():
+def test_q1_police_counts_reproduce_the_merged_file():
     assert q1m["count_check"]["same"] == q1m["count_check"]["of"] == len(q1)
     assert q1m["classes_add_up"]
     assert (q1[[f"n_{c}" for c in CATS] + ["n_other"]].sum(axis=1) == q1["offences"]).all()
@@ -97,7 +94,7 @@ def test_q2_density_and_judea_samaria():
 def test_q2_coordinates_inside_israel():
     assert q2["lat"].notna().all() and q2["lat"].between(29.4, 33.4).all() and q2["lon"].between(34.2, 35.95).all()
     nm = q2.set_index("name")
-    assert abs(nm.loc["נווה מדבר", "lat"] - 31.02417) < 1e-6   # Bir Hadaj (team decision 11)
+    assert abs(nm.loc["נווה מדבר", "lat"] - 31.02417) < 1e-6   # shown at Bir Hadaj
 
 
 @needs_police

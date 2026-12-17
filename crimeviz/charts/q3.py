@@ -1,7 +1,4 @@
-"""
-charts/q3.py — the figures of research question 3 (crime over time), as Plotly figure dictionaries. The views and
-their meaning follow the original sub-question 3 page; only the drawing library changed.
-"""
+"""Figures for research question 3 (crime over time), as Plotly figure dictionaries."""
 from __future__ import annotations
 
 import math
@@ -18,14 +15,14 @@ def change_text(r):
     if r is None:
         return "—"
     if r >= 1.995:
-        return f"פי {r:.1f}"
+        return f"פי\u00a0{r:.1f}"   # no-break space: "פי 3.4" never splits across lines
     # the typographic minus, as on the ratio axes (RATIO_TEXT), so a value reads the same in a tooltip and on an axis
     return T.ltr(f"{(r - 1) * 100:+.0f}%".replace("-", "−"))
 
 
 def _ratio_axis(title, lo, hi, **extra):
     """Log axis of ratios. Ticks are taken outward from 1 and skipped when closer than a tenth of the range to the
-    last one, so a wide range does not crowd (and rotate) the labels around 1 (9.12)."""
+    last one, so the labels around 1 do not crowd."""
     inside = [(v, t) for v, t in zip(RATIO_TICKS, RATIO_TEXT) if lo * 0.98 <= v <= hi * 1.02]
     gap = (math.log10(hi) - math.log10(lo)) / 10
     ticks = [(1, "0")] if lo <= 1 <= hi else []
@@ -38,58 +35,26 @@ def _ratio_axis(title, lo, hi, **extra):
     return T.axis(title, type="log", range=[math.log10(lo), math.log10(hi)], tickvals=[v for v, _ in ticks], ticktext=[t for _, t in ticks], **extra)
 
 
-def block_matrix(pp, A, r, b, hot=None):
+def block_matrix(pp, A, mean_agree, b):
     """One quarter's small matrix: direction agreement between that quarter in every two years. 50% = what chance
-    gives (neutral colour), green = similar, orange = different; r = the quarter's permutation result.
-    One figure per quarter (8.12), drawn in four Streamlit columns: side by side on a wide screen, one under the
-    other on a phone (as one four-panel figure the panels were unreadable at phone width). The colour key is
-    shared and drawn once by the page (ui.color_key)."""
-    LEVEL = {"yes": "חוזר", "partial": "חוזר חלקית", "no": "לא חוזר"}
+    gives (neutral colour), green = similar, orange = different. The page draws the shared colour key once."""
     qq = QUARTERS[b]
     ks = [k for k, p in enumerate(pp) if p["q"] == qq["q"]]
     labs = [f"'{str(pp[k]['year'])[2:]}" for k in ks]
     z = [[A[a][c] * 100 for c in ks] for a in ks]
     text = [[("" if a == c else f"{A[a][c] * 100:.0f}") for c in ks] for a in ks]
-    # type category: Plotly reads labels such as '21 as the number 21, and the highlight squares (at positions 0..4)
-    # then stretched the axis and squeezed the matrix into a corner (browser check, 8.12)
+    # category axes: Plotly would read labels such as '21 as numbers
     lay = T.base_layout(300, margin={"l": 36, "r": 8, "t": 58, "b": 30},
                         xaxis=T.axis(None, showgrid=False, tickfont={"size": 11, "color": T.INK2}, side="bottom", type="category"),
                         yaxis=T.axis(None, showgrid=False, autorange="reversed", tickfont={"size": 11, "color": T.INK2}, type="category"))
     trace = {"type": "heatmap", "z": z, "x": labs, "y": labs, "zmin": 0, "zmax": 100, "colorscale": T.diverging_scale(), "showscale": False,
              "xgap": 2, "ygap": 2, "text": text, "texttemplate": "%{text}", "textfont": {"size": 11},
-             # full years in the tooltip: a label such as '21 is data, not template text, so the bidi layer cannot
-             # reach it, and in a right-to-left line it showed as 21' (browser check, 9.12)
+             # full years in the tooltip: '21 is a data value, which the right-to-left layer does not isolate
              "customdata": [[[pp[a]["year"], pp[c]["year"]] for c in ks] for a in ks],
              "hovertemplate": "<b>" + qq["label"] + ": %{customdata[0]} מול %{customdata[1]}</b><br>%{z:.0f}% מסוגי העבירה זזו לאותו כיוון<extra></extra>"}
     lay["annotations"] = [{"xref": "paper", "yref": "paper", "x": 0.5, "y": 1.04, "yanchor": "bottom", "showarrow": False, "xanchor": "center",
-                           "text": f"<b>{qq['label']}</b> · {qq['months']}<br>{LEVEL[r['level']]} · ממוצע {r['obs'] * 100:.0f}%",
-                           "font": {"size": 12, "color": T.INK if r["level"] != "no" else T.INK3}}]
-    shapes = []
-    for i, a in enumerate(ks):
-        for j, c in enumerate(ks):
-            if hot and {pp[a]["i"], pp[c]["i"]} == set(hot):
-                shapes.append({"type": "rect", "xref": "x", "yref": "y", "x0": j - 0.5, "x1": j + 0.5, "y0": i - 0.5, "y1": i + 0.5,
-                               "line": {"color": T.INK, "width": 2}})
-    lay["shapes"] = shapes
-    return {"data": [trace], "layout": lay}
-
-
-def full_matrix(pp, A):
-    """Every pair of quarters (ordered by quarter, then year); same-year pairs are tied by the yearly normalisation."""
-    order = sorted(range(len(pp)), key=lambda k: (pp[k]["q"], pp[k]["year"]))
-    labs = [f"Q{pp[k]['q']} {pp[k]['year']}" for k in order]
-    z = [[A[a][c] * 100 for c in order] for a in order]
-    trace = {"type": "heatmap", "z": z, "x": labs, "y": labs, "zmin": 0, "zmax": 100, "colorscale": T.diverging_scale(), "xgap": 1, "ygap": 1,
-             "colorbar": {"title": {"text": "התאמת כיוון"}, "ticksuffix": "%", "thickness": 10},
-             "customdata": [[[T.ltr(labs[i]), T.ltr(labs[j])] for j in range(len(order))] for i in range(len(order))],
-             "hovertemplate": "<b>%{customdata[0]} מול %{customdata[1]}</b><br>%{z:.0f}% מסוגי העבירה זזו לאותו כיוון<extra></extra>"}
-    lay = T.base_layout(620, xaxis=T.axis(None, showgrid=False, tickangle=-45, tickfont={"size": 10}),
-                        yaxis=T.axis(None, showgrid=False, autorange="reversed", tickfont={"size": 10}))
-    # thin lines between the quarter blocks, so the same-quarter squares along the diagonal stand out
-    n = len(order)
-    cuts = [i for i in range(1, n) if pp[order[i]]["q"] != pp[order[i - 1]]["q"]]
-    lay["shapes"] = [{"type": "line", "xref": "x", "yref": "y", "x0": c - 0.5, "x1": c - 0.5, "y0": -0.5, "y1": n - 0.5, "line": {"color": T.INK, "width": 1.2}} for c in cuts] + \
-                    [{"type": "line", "xref": "x", "yref": "y", "y0": c - 0.5, "y1": c - 0.5, "x0": -0.5, "x1": n - 0.5, "line": {"color": T.INK, "width": 1.2}} for c in cuts]
+                           "text": f"<b>{qq['label']}</b> · {qq['months']}<br>דמיון ממוצע {mean_agree * 100:.0f}%",
+                           "font": {"size": 12, "color": T.INK}}]
     return {"data": [trace], "layout": lay}
 
 
@@ -98,11 +63,8 @@ COVER = 0.75
 
 
 def quarter_range(prof):
-    """One x range for the four quarter panels, so that they compare. The original artifact (50_section_quarterly.js)
-    took the first of 1.15 / 1.25 / 1.5 / 2 that covers 90% of the values; with these data that is ±20–25%, and
-    half of the values are within 3% of usual, so the rows looked empty (user, 9.12). Now: the first of
-    1.1 / 1.15 / 1.25 / 1.5 / 2 that covers 75% of the values, else 2. Values beyond it are drawn as an arrow at the
-    edge, and the bar of a median beyond it reaches the edge; the tooltip keeps the exact value. Returns (1/limit, limit)."""
+    """One x range shared by the four quarter panels: the first of LIMITS that covers COVER of the values, else 2.
+    Values beyond it are drawn as an arrow at the edge; the tooltip keeps the exact value. Returns (1/limit, limit)."""
     from ..q3_metrics import signature
     devs = sorted(abs(math.log(v["ratio"])) for q in (1, 2, 3, 4) for r in signature(prof, q) for v in r["vals"])
     if not devs:
@@ -119,7 +81,7 @@ def _rgba(hex_, a):
 
 
 def quarter_panel(F, prof, years, b, lo, hi, highlight="flags", provisional=(), strip_px=170):
-    """One quarter, drawn as in the original artifact (C.quarterPanels): a row per offence character; in each row a
+    """One quarter: a row per offence character; in each row a
     zero line at "usual", a grey line from the lowest to the highest year, and a bar from "usual" to the median of the
     years, red above and blue below (solid when every year is on the same side, faint otherwise). One dot per year:
     the years being highlighted in their year colour with a short label above, the rest small and grey. Flags (in the
@@ -241,8 +203,7 @@ def bubbles(items, frame, quad_labels, x_title, y_title, cat_labels, max_size, n
     One trace per offence character, so the legend shows and hides characters; the axes cover every bubble."""
     xs = [f[0] for f in frame] or [1]
     ys = [f[1] for f in frame] or [1]
-    # symmetric in log terms around "expected" (9.12): the crossing of the two axes is in the middle of the chart,
-    # where most bubbles are, instead of off to one side; the ranges still cover every bubble
+    # symmetric in log terms around "expected", so the axes cross in the middle; the ranges cover every bubble
     mx = max(max(xs), 1 / min(xs), 1.1) * 1.08
     my = max(max(ys), 1 / min(ys), 1.1) * 1.08
     lo_x, hi_x, lo_y, hi_y = 1 / mx, mx, 1 / my, my
@@ -273,15 +234,14 @@ def bubbles(items, frame, quad_labels, x_title, y_title, cat_labels, max_size, n
            {"x": math.log10(lo_x), "y": math.log10(lo_y), "xref": "x", "yref": "y", "text": quad_labels[2], "showarrow": False, "xanchor": "left", "yanchor": "bottom", "font": {"size": 11, "color": T.INK3}},
            {"x": math.log10(lo_x), "y": math.log10(hi_y), "xref": "x", "yref": "y", "text": quad_labels[3], "showarrow": False, "xanchor": "left", "yanchor": "top", "font": {"size": 11, "color": T.INK3}}]
     lay = T.base_layout(600, xaxis=_ratio_axis(x_title, lo_x, hi_x), yaxis=_ratio_axis(y_title, lo_y, hi_y), shapes=shapes, annotations=ann)
-    # the legend above the plot with room of its own (it covered the "rose and stayed high" corner label, 9.12)
+    # the legend above the plot, clear of the corner labels
     lay["margin"] = dict(lay["margin"], t=64)
     lay["legend"] = dict(lay["legend"], y=1.06)
     return {"data": data, "layout": lay}
 
 
 def place_labels(points, lo_x, hi_x, lo_y, hi_y, width=950, height=470, char_px=6.3, line_px=15):
-    """Label positions for the bubbles (log axes), so that no two labels overlap (browser check, 8.12: with every label
-    above its bubble, two close bubbles printed their labels over each other). points: (id, x, y, label, radius in px,
+    """Label positions for the bubbles (log axes), so that no two labels overlap. points: (id, x, y, label, radius in px,
     must_show) in priority order. Tries above, below, right, left of the bubble; a label that fits nowhere is left out
     (the bubble keeps its hover text), unless it must show, then it takes the place with the least overlap.
     Sizes are estimates for the desktop width; returns {id: Plotly textposition}."""
@@ -316,13 +276,13 @@ def place_labels(points, lo_x, hi_x, lo_y, hi_y, width=950, height=470, char_px=
 
 
 def trend_panel(label, periods, index_values, fit_index, banned, counts, fit_counts, color=None, events=None):
-    """One offence type over the quarters, drawn as in the original artifact (C.lineChart in a trend card): cases as an
+    """One offence type over the quarters: cases as an
     index (100 = its average over the complete quarters, a solid reference line), the dashed trend line, y from zero
     so that rises and falls keep their true size, a separator and a label for every year, and a crosshair with the
     cases and the trend value. Hollow points: quarters left out of the trend (events and the provisional quarter);
     the event quarters also get a light band, so the jumps they explain are easy to place; the provisional quarter is
-    joined with a dashed segment. The line takes the colour of the type's offence character (theme.CATEGORY); the
-    trend line is dark grey and dashed (the original's purple is the colour of fraud in this palette).
+    joined with a dashed segment. The line takes the colour of the type's offence character; the trend line is dark
+    grey and dashed.
     events: {period index: event label}."""
     color = color or T.INK
     events = events or {}
@@ -330,11 +290,11 @@ def trend_panel(label, periods, index_values, fit_index, banned, counts, fit_cou
     x = list(range(n))
     hollow = [p["i"] in banned or p["provisional"] for p in periods]
     last_firm = max(k for k, p in enumerate(periods) if not p["provisional"])
-    # each tooltip line is isolated right-to-left (theme.rtl): Plotly writes its labels left to right, and a line
-    # mixing Hebrew and numbers was reordered (browser check, 8.12 evening)
-    tips = ["<br>".join(T.rtl(t) for t in [f"<b>{label}</b> · {p['label']}", f"תיקים: {counts[p['i']]:,}", f"קו המגמה: {fit_counts[p['i']]:,.0f}"]
-                        + ([events[p["i"]]] if p["i"] in events else []) + (["רבעון ארעי"] if p["provisional"] else [])
-                        + (["לא נכלל בחישוב המגמה"] if p["i"] in banned else [])) for p in periods]
+    # at most three lines: the quarter, the counts, and one line for an event, provisional or excluded quarter
+    extra = lambda p: " · ".join(([events[p["i"]]] if p["i"] in events else []) + (["רבעון ארעי"] if p["provisional"] else [])
+                                 + (["לא נכלל בחישוב המגמה"] if p["i"] in banned else []))
+    tips = ["<br>".join(T.rtl(t) for t in [f"<b>{label}</b> · {p['label']}", f"תיקים: {counts[p['i']]:,} · קו המגמה: {fit_counts[p['i']]:,.0f}"]
+                        + ([extra(p)] if extra(p) else [])) for p in periods]
     firm = lambda vals: [v if k <= last_firm else None for k, v in enumerate(vals)]
     data = [
         {"type": "scatter", "mode": "lines+markers", "x": x, "y": firm(fit_index), "name": "קו מגמה", "hoverinfo": "skip",

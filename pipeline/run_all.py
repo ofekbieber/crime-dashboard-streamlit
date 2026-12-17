@@ -1,13 +1,5 @@
-"""
-run_all.py — rebuild every processed data file from the source files, reading the police files once.
-
-    python pipeline/run_all.py
-
-Inputs   data/raw/police/*.csv (the Israel Police open data files, any names; see data/raw/README.md)
-         data/raw/cbs/lamas_2023.xlsx, lamas_2024.xlsx, crime_x_cbs_main_en.csv
-         data/reference/city_coordinates.csv, coordinate_corrections.json, config/categories.json
-Outputs  data/processed/*.csv / *.json (small; these are what the dashboard reads) and data/processed/build_info.json
-"""
+"""Rebuild every processed data file from the source files, reading the police files once:
+    python pipeline/run_all.py"""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C
