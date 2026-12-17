@@ -19,7 +19,7 @@ def section_a(years):
     prof = M.profile(D, M.visible_types(D), "season", list(years))
     A = M.agreement(prof)
     profc = M.profile(D, M.category_entities(D), "season", list(years))
-    return prof, A, M.quarter_means(prof, A), profc, M.quarter_flags(profc)
+    return prof, A, M.quarter_means(prof, A), M.pair_kinds(prof, A), profc, M.quarter_flags(profc)
 
 
 @st.cache_data(show_spinner=False)
@@ -42,18 +42,30 @@ tab_a, tab_b, tab_c = st.tabs(["א · דפוסים רבעוניים", "ב · 7 �
 # ---------------------------------------------------------------- A: does the same quarter repeat?
 with tab_a:
     ui.section("האם לכל רבעון יש הרכב עבירות שחוזר בכל השנים?")
-    prof, A, means, profc, F = section_a(YEARS)
-    hi_b = max(range(4), key=lambda b: means[b])
-    lo_b = min(range(4), key=lambda b: means[b])
-    ui.finding(f"הדמיון בין השנים הגבוה ביותר ב-<b>Q{hi_b + 1}</b>: בממוצע {means[hi_b] * 100:.0f}% מסוגי העבירה זזים לאותו כיוון; "
-               f"הנמוך ביותר ב-<b>Q{lo_b + 1}</b>, {means[lo_b] * 100:.0f}% (50% = מקרי).")
+    prof, A, means, kinds, profc, F = section_a(YEARS)
+    view = st.radio("מה להציג", ["כל רבעון בנפרד", "כל הזוגות יחד"], horizontal=True, key="q3_view")
     pp = prof["pp"]
-    # one chart per quarter: side by side on a wide screen, one under another on a phone; Q1 on the right
-    for b, col in enumerate(st.columns(4)):
-        with col:
-            ui.chart(C.block_matrix(pp, A, means[b], b), key=f"q3_block_{b + 1}")
-    ui.color_key("התאמת כיוון", T.diverging_scale(), ["0%", "25%", "50%", "75%", "100%"])
-    ui.unit("כל משבצת משווה רבעון אחד בשתי שנים: איזה חלק מסוגי העבירה זז לאותו כיוון בשתיהן. ירוק = דומים, כתום = שונים.")
+    if view == "כל רבעון בנפרד":
+        hi_b = max(range(4), key=lambda b: means[b])
+        lo_b = min(range(4), key=lambda b: means[b])
+        ui.finding(f"הדמיון בין השנים הגבוה ביותר ב-<b>Q{hi_b + 1}</b>: בממוצע {means[hi_b] * 100:.0f}% מסוגי העבירה זזים לאותו כיוון; "
+                   f"הנמוך ביותר ב-<b>Q{lo_b + 1}</b>, {means[lo_b] * 100:.0f}% (50% = מקרי).")
+        # one chart per quarter: side by side on a wide screen, one under another on a phone; Q1 on the right
+        for b, col in enumerate(st.columns(4)):
+            with col:
+                ui.chart(C.block_matrix(pp, A, means[b], b), key=f"q3_block_{b + 1}")
+        ui.color_key("התאמת כיוון", T.diverging_scale(), ["0%", "25%", "50%", "75%", "100%"])
+        ui.unit("כל משבצת משווה רבעון אחד בשתי שנים: איזה חלק מסוגי העבירה זז לאותו כיוון בשתיהן. אדום = דומים, כחול = שונים.")
+    else:
+        sq, df, sy = kinds["same_quarter"], kinds["different"], kinds["same_year"]
+        ui.finding(f"אותו רבעון בשנים שונות: בממוצע <b>{sq['mean'] * 100:.0f}%</b> מסוגי העבירה זזים לאותו כיוון ({sq['n']} זוגות). "
+                   f"רבעונים שונים בשנים שונות: <b>{df['mean'] * 100:.0f}%</b> ({df['n']} זוגות). 50% = מקרי.")
+        ui.chart(C.full_matrix(pp, A), key="q3_full")
+        ui.color_key("התאמת כיוון", T.diverging_scale(), ["0%", "25%", "50%", "75%", "100%"])
+        ui.unit("כל משבצת היא זוג רבעונים: איזה חלק מסוגי העבירה זז לאותו כיוון בשניהם. אדום = דומים, כחול = שונים. "
+                "הקווים מפרידים בין הרבעונים, ולכן כל ריבוע לאורך האלכסון הוא אותו רבעון בשנים השונות.")
+        ui.note(f"רבעונים שונים באותה שנה יוצאים שונים (ממוצע {sy['mean'] * 100:.0f}%) מעצם החישוב: כל רבעון מושווה לרגיל של אותה שנה, "
+                "ולכן אם רבעון אחד מעליו, אחר חייב להיות מתחתיו. הזוגות האלה לא נכנסים לממוצעים שלמעלה.")
 
     ui.md_at(st, "#### מה מאפיין כל רבעון?")
     prov = {p["i"] for p in P if p["provisional"]}
@@ -99,9 +111,17 @@ with tab_b:
                             f"אחר כך ({after_label}): {C.change_text(w['persist'])}"])
     items = [{"id": r["id"], "label": r["label"], "x": r["w"]["shock"], "y": r["w"]["persist"], "size": r["w"]["base"], "cat": r["cat"],
               "faint": r["w"]["cls"] == "within", "hollow": r["w"]["small"], "tip": tip(r)} for r in rows]
-    ui.chart(C.bubbles(items, [(d["x"], d["y"]) for d in items],
+    present = {d["cat"] for d in items}
+    options = [c["id"] for c in CATS if c["id"] in present] + sorted(present - {c["id"] for c in CATS}, key=str)
+    shown = st.multiselect("אילו קטגוריות להציג (ריק = הכול)", options, format_func=lambda c: LAB.get(c, LAB["other"]), key="q3_cats",
+                           placeholder="כל הקטגוריות")
+    visible = [d for d in items if not shown or d["cat"] in shown]
+    if shown:
+        ui.caption_at(st, f"מוצגים {ui.count(len(visible), 'סוג עבירה אחד', 'סוגי עבירה')} מתוך {len(items)}. הצירים נשארים כמו בתצוגה המלאה.")
+    # the frame is every bubble, so the axes do not move when categories are hidden
+    ui.chart(C.bubbles(visible, [(d["x"], d["y"]) for d in items],
                        ["עלה ונשאר גבוה", "עלה, ואחר כך מתחת לצפוי", "ירד ונשאר נמוך", "ירד, ואחר כך מעל הצפוי"],
-                       f"ב-{pe['label']}, ביחס לצפוי", f"אחר כך ({after_label}), ביחס לצפוי", LAB, max(r["w"]["base"] for r in rows)), key="q3_bubbles")
+                       f"ב-{pe['label']}, ביחס לצפוי", f"אחר כך ({after_label}), ביחס לצפוי", LAB, max(r["w"]["base"] for r in rows), n_labels=14 if shown else 9), key="q3_bubbles")
     ui.unit(f"בועה = סוג עבירה. ימינה: עלה ב-{pe['label']}; למעלה: נשאר מעל הצפוי אחר כך. "
             "גודל = מספר התיקים; חיוורת = בתוך הטווח הרגיל; חלולה = מעט תיקים.")
 
@@ -116,6 +136,23 @@ with tab_c:
     banned = M.banned_periods(D)
     events = {D.pindex[e["period"]]: f"{e['label']} ({e['when']})" for e in M.EVENTS if e["period"] in D.pindex}
     per_side = M.TRENDS["perSide"]
+
+    def span_label(idx):
+        ps = [P[i] for i in idx]
+        return str(ps[0]["year"]) if len(ps) == 4 and len({p["year"] for p in ps}) == 1 else f"{ps[0]['label']}–{ps[-1]['label']}"
+
+    def change_words(r):
+        """The card number in words: 'ירידה של 79%', 'עלייה פי 3.4'."""
+        return f"עלייה {C.change_text(r)}" if r >= 1.995 else f"{'עלייה' if r >= 1 else 'ירידה'} של {T.ltr(f'{abs(r - 1) * 100:.0f}%')}"
+
+    any_t = tr[(ups + downs)[0].id] if ups or downs else None
+    if any_t:
+        first_l, last_l = span_label(any_t["firstIdx"]), span_label(any_t["lastIdx"])
+        ui.unit(f"בכל כרטיס סוג עבירה אחד. המספר בכותרת: כמה השתנה מספר התיקים ברבעון, בממוצע של {last_l} לעומת {first_l}.")
+        ui.legend([(f'<span class="cv-line" style="border-top-color:{T.INK3}"></span>', "מספר התיקים בכל רבעון (הצבע לפי אופי העבירה)"),
+                   (f'<span class="cv-line" style="border-top:2px dashed {T.INK2}"></span>', "קו המגמה: הכיוון הכללי לאורך השנים"),
+                   (f'<span class="cv-line" style="border-top:1.5px solid {T.AXIS}"></span>', "100 = הממוצע של הסוג"),
+                   (f'<span class="cv-band" style="background:{C.rgba(T.EVENT, 0.14)}"></span>', "רבעון של אירוע, לא נכלל בקו המגמה")])
     for title, group in (("עלו", ups), ("ירדו", downs)):
         if not group:
             continue
@@ -127,9 +164,8 @@ with tab_c:
                 m = sum(ent.records[p["i"]] for p in firm) / len(firm)
                 with col, st.container(border=True):
                     ui.md_at(st, f'<div class="cv-tm-head"><b title="{ent.label}">{ent.label}</b>'
-                                 f'<span class="cv-tm-num" style="color:{T.UP if t["change"] >= 1 else T.DOWN}">{C.change_text(t["change"])}</span></div>',
+                                 f'<span class="cv-tm-num" style="color:{T.UP if t["change"] >= 1 else T.DOWN}" title="ממוצע רבעוני, {last_l} לעומת {first_l}">'
+                                 f'{change_words(t["change"])}</span></div>',
                              unsafe_allow_html=True)
                     ui.chart(C.trend_panel(ent.label, P, [100 * v / m for v in ent.records], [100 * v / m for v in t["fit"]], banned, ent.records, t["fit"],
                                            color=T.CATEGORY.get(ent.category, T.CATEGORY["other"]), events=events), key=f"q3_tr_{ent.id}")
-    ui.unit("קו רציף = מספר התיקים (100 = הממוצע של הסוג); מקווקו = קו המגמה; רצועה בהירה ונקודה חלולה = רבעון של אירוע, שלא נכלל בחישוב. "
-            "המספר בכותרת: ארבעת הרבעונים האחרונים מול ארבעת הראשונים.")

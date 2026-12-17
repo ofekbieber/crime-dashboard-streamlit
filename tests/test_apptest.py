@@ -20,12 +20,12 @@ PAGES = {
     "views/q1_socioeconomic.py": [("selectbox", "q1_year", 2023), ("multiselect", "q1_districts", ["חיפה", "הדרום"]), ("selectbox", "q1_minpop", 50000)],
     "views/q2_spatial.py": [("radio", "q2_mode", "אשכולות הרכב הפשיעה"), ("radio", "q2_k", 5), ("multiselect", "q2_search", ["חיפה", "אילת"]),
                             ("selectbox", "q2_minpop", 20000)],
-    "views/q3_temporal.py": [],
+    "views/q3_temporal.py": [("radio", "q3_view", "כל הזוגות יחד"), ("multiselect", "q3_cats", ["violence", "order"])],
     "views/about.py": [],
 }
 CONTROLS = {"views/q1_socioeconomic.py": {"q1_year", "q1_districts", "q1_minpop"},
             "views/q2_spatial.py": {"q2_minpop", "q2_k", "q2_search", "q2_mode"},
-            "views/q3_temporal.py": set()}
+            "views/q3_temporal.py": {"q3_view", "q3_cats"}}
 WIDGETS = ("selectbox", "multiselect", "radio", "number_input", "slider", "text_input", "checkbox", "toggle")
 # what the page text must never say: file names, folders, dates of changes, or how the project got here
 HISTORY = re.compile(r"\.(py|csv|xlsx|json)\b|docs/|pipeline/|(?<![\d.])[789]\.12(?!\d)|החלטת? (ה)?צוות|לבקשת|במקור|הוסר|שונה מהמקור")
@@ -85,7 +85,11 @@ def test_tooltips_have_at_most_three_lines(page):
     at = run(page)
     if page == "views/q2_spatial.py":
         at.radio(key="q2_mode").set_value("אשכולות הרכב הפשיעה").run()
-    for key, f in figures(at).items():
+    found = dict(figures(at))
+    if page == "views/q3_temporal.py":
+        at.radio(key="q3_view").set_value("כל הזוגות יחד").run()
+        found.update(figures(at))
+    for key, f in found.items():
         for lines in tooltip_lines(f):
             assert len(lines) <= 3, (key, lines)
 
@@ -104,3 +108,44 @@ def test_singular_counts_in_q2_legend():
     at.radio(key="q2_k").set_value(4).run()
     names = [t.get("name", "") for t in figures(at)["q2_map"]["data"]]
     assert any("רשות אחת" in n for n in names) and not any("1 רשויות" in n for n in names)
+
+
+def test_q2_cluster_scatters_follow_the_population_filter():
+    at = run("views/q2_spatial.py")
+    at.selectbox(key="q2_minpop").set_value(50000).run()
+    figs = figures(at)
+    plain = lambda t: re.sub("[\u2066-\u2069]", "", t)
+    shown = {plain(p) for f in ("q2_pca_c", "q2_pca_s") for t in figs[f]["data"] if t.get("mode") == "markers" for p in t["text"]}
+    from crimeviz import data
+    A = data.q2()
+    big = set(A.loc[A["population"] >= 50000, "name"])
+    assert shown and shown <= big
+
+
+def test_q3_category_filter_shows_only_the_chosen_colours_on_the_same_axes():
+    at = run("views/q3_temporal.py")
+    before = figures(at)["q3_bubbles"]
+    at.multiselect(key="q3_cats").set_value(["violence", "order"]).run()
+    after = figures(at)["q3_bubbles"]
+    assert {re.sub("[\u2066-\u2069]", "", t["name"]) for t in after["data"]} == {"אלימות", "סדר ציבורי"}
+    assert after["layout"]["xaxis"]["range"] == before["layout"]["xaxis"]["range"]
+    assert after["layout"]["yaxis"]["range"] == before["layout"]["yaxis"]["range"]
+
+
+def test_q3_similarity_colours_red_strong_blue_weak():
+    at = run("views/q3_temporal.py")
+    scale = figures(at)["q3_block_1"]["data"][0]["colorscale"]
+    lo, hi = scale[0][1].lstrip("#"), scale[-1][1].lstrip("#")
+    rgb = lambda h: [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+    assert rgb(hi)[0] > rgb(hi)[2] and rgb(lo)[2] > rgb(lo)[0]   # strong = red, weak = blue
+    at.radio(key="q3_view").set_value("כל הזוגות יחד").run()
+    assert figures(at)["q3_full"]["data"][0]["colorscale"] == scale
+
+
+def test_q3_all_pairs_average_matches_the_quarter_averages():
+    from crimeviz import data, q3_metrics as M
+    D = data.q3()
+    prof = M.profile(D, M.visible_types(D), "season", list(D.complete_years()))
+    A = M.agreement(prof)
+    q = M.quarter_means(prof, A)
+    assert abs(M.pair_kinds(prof, A)["same_quarter"]["mean"] - sum(q) / 4) < 1e-9

@@ -37,7 +37,7 @@ def _ratio_axis(title, lo, hi, **extra):
 
 def block_matrix(pp, A, mean_agree, b):
     """One quarter's small matrix: direction agreement between that quarter in every two years. 50% = what chance
-    gives (neutral colour), green = similar, orange = different. The page draws the shared colour key once."""
+    gives (neutral colour), red = similar, blue = different. The page draws the shared colour key once."""
     qq = QUARTERS[b]
     ks = [k for k, p in enumerate(pp) if p["q"] == qq["q"]]
     labs = [f"'{str(pp[k]['year'])[2:]}" for k in ks]
@@ -55,6 +55,28 @@ def block_matrix(pp, A, mean_agree, b):
     lay["annotations"] = [{"xref": "paper", "yref": "paper", "x": 0.5, "y": 1.04, "yanchor": "bottom", "showarrow": False, "xanchor": "center",
                            "text": f"<b>{qq['label']}</b> · {qq['months']}<br>דמיון ממוצע {mean_agree * 100:.0f}%",
                            "font": {"size": 12, "color": T.INK}}]
+    return {"data": [trace], "layout": lay}
+
+
+def full_matrix(pp, A):
+    """Every pair of quarters, ordered by quarter and then year, so each square along the diagonal (between the
+    lines) is one quarter in the different years. Same colours as the small matrices."""
+    order = sorted(range(len(pp)), key=lambda k: (pp[k]["q"], pp[k]["year"]))
+    labs = [f"Q{pp[k]['q']} {pp[k]['year']}" for k in order]
+    n = len(order)
+    z = [[A[a][c] * 100 for c in order] for a in order]
+    trace = {"type": "heatmap", "z": z, "x": labs, "y": labs, "zmin": 0, "zmax": 100, "colorscale": T.diverging_scale(), "showscale": False,
+             "xgap": 1, "ygap": 1,
+             "customdata": [[[T.ltr(labs[i]), T.ltr(labs[j])] for j in range(n)] for i in range(n)],
+             "hovertemplate": "<b>%{customdata[0]} מול %{customdata[1]}</b><br>%{z:.0f}% מסוגי העבירה זזו לאותו כיוון<extra></extra>"}
+    lay = T.base_layout(640, margin={"l": 70, "r": 10, "t": 10, "b": 70},
+                        xaxis=T.axis(None, showgrid=False, tickangle=-45, tickfont={"size": 10}, type="category"),
+                        yaxis=T.axis(None, showgrid=False, autorange="reversed", tickfont={"size": 10}, type="category"))
+    # lines between the quarter blocks, so the same-quarter squares along the diagonal stand out
+    cuts = [i for i in range(1, n) if pp[order[i]]["q"] != pp[order[i - 1]]["q"]]
+    line = {"color": T.INK, "width": 1.2}
+    lay["shapes"] = [{"type": "line", "xref": "x", "yref": "y", "x0": c - 0.5, "x1": c - 0.5, "y0": -0.5, "y1": n - 0.5, "line": line} for c in cuts] + \
+                    [{"type": "line", "xref": "x", "yref": "y", "y0": c - 0.5, "y1": c - 0.5, "x0": -0.5, "x1": n - 0.5, "line": line} for c in cuts]
     return {"data": [trace], "layout": lay}
 
 
@@ -293,7 +315,7 @@ def trend_panel(label, periods, index_values, fit_index, banned, counts, fit_cou
     # at most three lines: the quarter, the counts, and one line for an event, provisional or excluded quarter
     extra = lambda p: " · ".join(([events[p["i"]]] if p["i"] in events else []) + (["רבעון ארעי"] if p["provisional"] else [])
                                  + (["לא נכלל בחישוב המגמה"] if p["i"] in banned else []))
-    tips = ["<br>".join(T.rtl(t) for t in [f"<b>{label}</b> · {p['label']}", f"תיקים: {counts[p['i']]:,} · קו המגמה: {fit_counts[p['i']]:,.0f}"]
+    tips = ["<br>".join(T.rtl(t) for t in [f"<b>{label}</b> · {p['label']}", f"תיקים בפועל: {counts[p['i']]:,} · לפי קו המגמה: {fit_counts[p['i']]:,.0f}"]
                         + ([extra(p)] if extra(p) else [])) for p in periods]
     firm = lambda vals: [v if k <= last_firm else None for k, v in enumerate(vals)]
     data = [

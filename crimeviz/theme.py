@@ -13,7 +13,7 @@ CATEGORY = {"security": "#2a78d6", "property": "#eb6834", "violence": "#1baf7a",
             "order": "#e87ba4", "enforce": "#008300", "fraud": "#6250d6", "other": "#8b95a3"}
 YEAR = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"]
 LEVEL = ["#d1495b", "#eda100", "#1b9e8f"]              # low, middle, high
-DIV_NEG, DIV_MID, DIV_POS = "#b0561a", "#eef0f2", "#00696d"
+DIV_NEG, DIV_MID, DIV_POS = "#2b6cb0", "#eef0f2", "#c53030"   # Q3 similarity: blue = weak, red = strong
 CLUSTER = ["#2a78d6", "#d95926", "#199e70", "#9085e9", "#c98500", "#d55181"]
 QUARTILE = ["#1baf7a", "#eda100", "#e05a47", "#8e3b8f"]   # quartiles of a rate, low to high
 DISTRICT_ORDER = ["ירושלים", "הצפון", "חיפה", "המרכז", "תל אביב", "הדרום", "אזור יהודה והשומרון"]
@@ -113,6 +113,8 @@ h1, h2, h3 {{ font-family: {FONT_DISPLAY}; color: {INK}; letter-spacing: 0; }}
 .cv-dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline-end: .35rem; vertical-align: middle; }}
 .cv-dot.small {{ width: 7px; height: 7px; opacity: .7; }}
 .cv-bar {{ display: inline-block; width: 14px; height: 6px; border-radius: 2px; margin-inline-end: .2rem; vertical-align: middle; }}
+.cv-line {{ display: inline-block; width: 24px; height: 0; border-top: 2.5px solid; vertical-align: middle; }}
+.cv-band {{ display: inline-block; width: 12px; height: 14px; vertical-align: middle; }}
 .cv-qp-sum {{ font-size: .8rem; color: {INK2}; line-height: 1.5; margin: 0 0 -.6rem; }}
 .cv-qp-v {{ font-weight: 600; color: {INK}; }}
 .cv-tm-head {{ display: flex; align-items: baseline; gap: .5rem; font-size: .9rem; }}

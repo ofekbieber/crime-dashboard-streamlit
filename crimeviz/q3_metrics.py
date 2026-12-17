@@ -220,6 +220,19 @@ def quarter_means(prof, A):
     return out
 
 
+def pair_kinds(prof, A):
+    """Mean direction agreement by kind of pair, for the all-pairs view: the same quarter in different years,
+    different quarters in different years, and different quarters of the same year (these are pushed apart by
+    the yearly normalisation, so they are shown but not compared)."""
+    pp = prof["pp"]
+    vals = {"same_quarter": [], "different": [], "same_year": []}
+    for a in range(len(pp)):
+        for b in range(a + 1, len(pp)):
+            kind = "same_year" if pp[a]["year"] == pp[b]["year"] else ("same_quarter" if pp[a]["q"] == pp[b]["q"] else "different")
+            vals[kind].append(A[a][b])
+    return {k: {"n": len(v), "mean": mean(v), "below_half": sum(x < 0.5 for x in v)} for k, v in vals.items() if v}
+
+
 def signature(prof, q):
     ks = [k for k, p in enumerate(prof["pp"]) if p["q"] == q]
     rows = []

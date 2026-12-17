@@ -7,6 +7,7 @@ from crimeviz.charts import q2 as C
 
 CATS = [c["id"] for c in data.categories()]
 LAB = data.category_labels()
+SOCIO_LAB = {"ses": "אשכול חברתי־כלכלי", "wage": "שכר ממוצע", "unemp": "דמי אבטלה", "dependency": "יחס תלות", "acad": "בעלי תואר"}
 
 A, CL = data.q2(), data.q2_clusters()
 NAMES = dict(zip(A["key"], A["name"]))
@@ -58,6 +59,25 @@ with tab_map:
                         "נמוך במיוחד": prof["low"], "שיעור משוקלל": prof["weighted_rate"], "צפיפות ממוצעת": prof["density"],
                         "חברי אשכול קטן": prof["members"].map(", ".join)})
     ui.table(tbl, key="q2_prof", decimals={"שיעור משוקלל": 1, "צפיפות ממוצעת": 0})
+
+    ui.md_at(st, "#### האשכולות בשני ממדים")
+    sinfo = CL["socio"]["by_k"][str(K)]
+    slabels = {k: int(v) for k, v in sinfo["labels"].items()}
+    ssizes = pd.Series(slabels).value_counts().to_dict()
+    s_names = {c: f"אשכול חברתי־כלכלי {c} ({ui.count(ssizes[c], 'רשות אחת', 'רשויות')})" for c in sorted(ssizes)}
+    in_view = lambda pts: {k: v for k, v in pts.items() if k in set(V["key"])}
+    cw = [Mx.pca_axis_words(CL["crime"]["pca_loadings"], CL["crime"]["features"], LAB, i) for i in (0, 1)]
+    sw = [Mx.pca_axis_words(CL["socio"]["pca_loadings"], CL["socio"]["features"], SOCIO_LAB, i) for i in (0, 1)]
+    p1, p2 = st.columns(2)
+    with p1:
+        ui.md_at(st, "**לפי הרכב העבירות**")
+        ui.chart(C.pca_scatter(in_view(CL["crime"]["pca"]), labels, NAMES, CL["crime"]["pca_var"], cw, cl_names, outliers=set(outl)), key="q2_pca_c")
+    with p2:
+        ui.md_at(st, "**לפי המצב החברתי־כלכלי (הלמ״ס 2023)**")
+        ui.chart(C.pca_scatter(in_view(CL["socio"]["pca"]), slabels, NAMES, CL["socio"]["pca_var"], sw, s_names,
+                               outliers=set(sinfo["tiny"]) | set(sinfo["far"])), key="q2_pca_s")
+    ui.unit(f"נקודה = רשות; צבע = האשכול שלה; טבעת = רשות חריגה. נקודות קרובות = רשויות דומות. בשני התרשימים {K} אשכולות. "
+            "הצירים מסכמים את המשתנים לשני ממדים, וכתוב עליהם מה כל ציר מבדיל; אין להם יחידות.")
 
 with tab_t:
     show = V[["name", "status", "district", "population", "density", "total", "rate"] + ["n_" + c for c in CATS]].copy()

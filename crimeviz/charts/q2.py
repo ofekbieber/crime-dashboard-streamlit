@@ -80,3 +80,26 @@ def map_figure(df, color_by, highlight=(), labels=None, basemap=None):
                                 "bordercolor": T.LINE, "borderwidth": 1, "font": {"size": 12}})
     lay.pop("xaxis"), lay.pop("yaxis")
     return {"data": traces, "layout": lay}
+
+
+def pca_scatter(points, labels_by_key, names, var, axis_words, cluster_names, outliers=()):
+    """The clusters in two dimensions (PCA): one point per authority, coloured by its cluster; a ring marks the
+    authorities flagged as outliers. points: key -> [pc1, pc2]; cluster_names: cluster -> legend name."""
+    traces = []
+    keys = [k for k in points if k in labels_by_key]
+    for c in sorted({labels_by_key[k] for k in keys}):
+        ks = [k for k in keys if labels_by_key[k] == c]
+        traces.append({"type": "scatter", "mode": "markers", "x": [points[k][0] for k in ks], "y": [points[k][1] for k in ks],
+                       "name": cluster_names[c], "text": [names.get(k, k) for k in ks],
+                       "marker": {"size": 8, "color": T.cluster_color(c), "opacity": 0.85, "line": {"color": T.SURFACE, "width": 1}},
+                       "hovertemplate": "<b>%{text}</b><br>" + cluster_names[c] + "<br>רכיב 1: %{x:.2f} · רכיב 2: %{y:.2f}<extra></extra>"})
+    out = [k for k in keys if k in outliers]
+    if out:
+        traces.append({"type": "scatter", "mode": "markers+text", "x": [points[k][0] for k in out], "y": [points[k][1] for k in out],
+                       "name": "רשות חריגה", "text": [names.get(k, k) for k in out], "textposition": "top center", "textfont": {"size": 11, "color": T.INK},
+                       "marker": {"size": 16, "color": "rgba(0,0,0,0)", "line": {"color": T.INK, "width": 2}}, "hoverinfo": "skip"})
+    # two-line axis titles, so they fit a phone screen
+    lay = T.base_layout(440, xaxis=T.axis(f"רכיב 1 ({var[0] * 100:.0f}% מהשונות)<br>{axis_words[0]}", zeroline=True, zerolinecolor=T.AXIS),
+                        yaxis=T.axis(f"רכיב 2 ({var[1] * 100:.0f}% מהשונות)<br>{axis_words[1]}", zeroline=True, zerolinecolor=T.AXIS))
+    lay["margin"] = dict(lay["margin"], l=max(lay["margin"].get("l", 0), 72), b=max(lay["margin"].get("b", 0), 72))
+    return {"data": traces, "layout": lay}

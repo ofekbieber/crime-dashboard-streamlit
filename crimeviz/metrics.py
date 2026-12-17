@@ -163,6 +163,17 @@ def cluster_profiles(df, labels, cats, cat_labels, k_info):
     return pd.DataFrame(rows), {"overall": {cat: float(overall["n_" + cat]) for cat in cats}}
 
 
+def pca_axis_words(loadings, features, labels, index):
+    """What a PCA axis contrasts: the (up to) two features with the largest positive and negative loadings."""
+    col = [row[index] for row in loadings]
+    order = sorted(range(len(col)), key=lambda i: col[i])
+    neg = [labels.get(features[i], features[i]) for i in order[:2] if col[i] < -0.2]
+    pos = [labels.get(features[i], features[i]) for i in order[::-1][:2] if col[i] > 0.2]
+    if pos and neg:
+        return f"{' ו'.join(pos)} מול {' ו'.join(neg)}"
+    return " ו".join(pos or neg) or "ללא כיוון בולט"
+
+
 def separation_words(silhouette):
     """Plain words for a silhouette coefficient (Kaufman & Rousseeuw's usual reading)."""
     if silhouette < 0.25:
