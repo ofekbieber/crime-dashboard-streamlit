@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from crimeviz import data, metrics as Mx, ui
+from crimeviz import data, metrics as Mx, theme as T, ui
 from crimeviz.charts import q2 as C
 
 CATS = [c["id"] for c in data.categories()]
@@ -64,7 +64,8 @@ with tab_map:
     sinfo = CL["socio"]["by_k"][str(K)]
     slabels = {k: int(v) for k, v in sinfo["labels"].items()}
     ssizes = pd.Series(slabels).value_counts().to_dict()
-    s_names = {c: f"אשכול חברתי־כלכלי {c} ({ui.count(ssizes[c], 'רשות אחת', 'רשויות')})" for c in sorted(ssizes)}
+    # letters and colours of their own, so they are not read as the crime clusters 1, 2, 3 or the CBS cluster (1-10)
+    s_names = {c: f"קבוצה חברתית־כלכלית {'אבגדהו'[c - 1]} ({ui.count(ssizes[c], 'רשות אחת', 'רשויות')})" for c in sorted(ssizes)}
     in_view = lambda pts: {k: v for k, v in pts.items() if k in set(V["key"])}
     cw = [Mx.pca_axis_words(CL["crime"]["pca_loadings"], CL["crime"]["features"], LAB, i) for i in (0, 1)]
     sw = [Mx.pca_axis_words(CL["socio"]["pca_loadings"], CL["socio"]["features"], SOCIO_LAB, i) for i in (0, 1)]
@@ -75,9 +76,10 @@ with tab_map:
     with p2:
         ui.md_at(st, "**לפי המצב החברתי־כלכלי (הלמ״ס 2023)**")
         ui.chart(C.pca_scatter(in_view(CL["socio"]["pca"]), slabels, NAMES, CL["socio"]["pca_var"], sw, s_names,
-                               outliers=set(sinfo["tiny"]) | set(sinfo["far"])), key="q2_pca_s")
-    ui.unit(f"נקודה = רשות; צבע = האשכול שלה; טבעת = רשות חריגה. נקודות קרובות = רשויות דומות. בשני התרשימים {K} אשכולות. "
-            "הצירים מסכמים את המשתנים לשני ממדים, וכתוב עליהם מה כל ציר מבדיל; אין להם יחידות.")
+                               outliers=set(sinfo["tiny"]) | set(sinfo["far"]), color=T.socio_color), key="q2_pca_s")
+    ui.unit(f"נקודה = רשות; טבעת = רשות חריגה; נקודות קרובות = רשויות דומות. אלה שתי חלוקות נפרדות של הרשויות, כל אחת ל-{K}: "
+            "לפי הרכב העבירות (אשכולות 1, 2, 3...) ולפי חמשת המשתנים של הלמ״ס (קבוצות א, ב, ג...), ולכן קבוצה א אינה אשכול 1. "
+            "לצירים אין יחידות: כל ציר מסכם כמה משתנים, וכתוב עליו מה הוא מבדיל.")
 
 with tab_t:
     show = V[["name", "status", "district", "population", "density", "total", "rate"] + ["n_" + c for c in CATS]].copy()

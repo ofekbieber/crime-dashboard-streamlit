@@ -102,12 +102,12 @@ def _rgba(hex_, a):
     return f"rgba({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)},{a})"
 
 
-def quarter_panel(F, prof, years, b, lo, hi, highlight="flags", provisional=(), strip_px=170):
+def quarter_panel(F, prof, years, b, lo, hi, provisional=(), strip_px=170):
     """One quarter: a row per offence character; in each row a
     zero line at "usual", a grey line from the lowest to the highest year, and a bar from "usual" to the median of the
     years, red above and blue below (solid when every year is on the same side, faint otherwise). One dot per year:
-    the years being highlighted in their year colour with a short label above, the rest small and grey. Flags (in the
-    "unusual and breaks" view): unusual = dark ring, pattern break = ring with a gap; a provisional quarter is hollow;
+    the unusual years and pattern breaks in their year colour with a short label above, the rest small and grey.
+    Unusual = dark ring, pattern break = ring with a gap; a provisional quarter is hollow;
     a value beyond the axis is an arrow at the edge. The bold row labels are the consistent rows.
     One figure per quarter, inside a card drawn by the page; the legend is drawn once by the page."""
     from ..q3_metrics import signature
@@ -161,9 +161,7 @@ def quarter_panel(F, prof, years, b, lo, hi, highlight="flags", provisional=(), 
                 continue
             fy = fr["years"][y]
             flag = "unusual" if fy["unusual"] else ("break" if fy["brk"] else None)
-            show = bool(flag) if highlight == "flags" else (y == highlight)
-            if highlight != "flags" and not show:
-                flag = None
+            show = bool(flag)   # only the unusual years and the pattern breaks are coloured and labelled
             prov = v["i"] in provisional
             off = 1 if v["ratio"] > hi else (-1 if v["ratio"] < lo else 0)
             word = {"unusual": " · חריג", "break": " · שבירת דפוס"}.get(fy["unusual"] and "unusual" or (fy["brk"] and "break") or "", "")

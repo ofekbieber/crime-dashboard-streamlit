@@ -145,7 +145,17 @@ def test_q3_similarity_colours_red_strong_blue_weak():
 def test_q3_all_pairs_average_matches_the_quarter_averages():
     from crimeviz import data, q3_metrics as M
     D = data.q3()
-    prof = M.profile(D, M.visible_types(D), "season", list(D.complete_years()))
+    prof = M.profile(D, M.visible_types(D), list(D.complete_years()))
     A = M.agreement(prof)
     q = M.quarter_means(prof, A)
     assert abs(M.pair_kinds(prof, A)["same_quarter"]["mean"] - sum(q) / 4) < 1e-9
+
+
+def test_q2_socio_groups_have_letters_and_their_own_colours():
+    from crimeviz import theme
+    f = figures(run("views/q2_spatial.py"))["q2_pca_s"]
+    groups = [t for t in f["data"] if t.get("mode") == "markers"]
+    names = [re.sub("[\u2066-\u2069]", "", t["name"]) for t in groups]
+    assert [n.split(" (")[0] for n in names] == [f"קבוצה חברתית־כלכלית {ch}" for ch in "אבג"]
+    assert {t["marker"]["color"] for t in groups} <= set(theme.SOCIO_GROUP)
+    assert not set(theme.SOCIO_GROUP) & set(theme.CLUSTER)

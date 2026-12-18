@@ -16,9 +16,9 @@ ui.header("שאלה 3 · לאורך זמן", "פשיעה לאורך זמן",
 
 @st.cache_data(show_spinner=False)
 def section_a(years):
-    prof = M.profile(D, M.visible_types(D), "season", list(years))
+    prof = M.profile(D, M.visible_types(D), list(years))
     A = M.agreement(prof)
-    profc = M.profile(D, M.category_entities(D), "season", list(years))
+    profc = M.profile(D, M.category_entities(D), list(years))
     return prof, A, M.quarter_means(prof, A), M.pair_kinds(prof, A), profc, M.quarter_flags(profc)
 
 
@@ -76,7 +76,7 @@ with tab_a:
             qq = M.QUARTERS[b]
             with col, st.container(border=True):
                 ui.md_at(st, f'<div class="cv-qp-head"><b>{qq["label"]}</b><span>{qq["months"]}</span></div>', unsafe_allow_html=True)
-                ui.chart(C.quarter_panel(F, profc, list(YEARS), b, lo_r, hi_r, "flags", prov, strip_px=420), key=f"q3_panel_{b + 1}")
+                ui.chart(C.quarter_panel(F, profc, list(YEARS), b, lo_r, hi_r, prov, strip_px=420), key=f"q3_panel_{b + 1}")
     ring = lambda c, style: f'<span class="cv-dot" style="background:{c};box-shadow:{style}"></span>'
     bar = lambda c: f'<span class="cv-bar" style="background:{c}"></span>'
     first = T.year_color(YEARS[0], list(YEARS))

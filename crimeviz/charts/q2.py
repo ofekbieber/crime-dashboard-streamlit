@@ -82,16 +82,16 @@ def map_figure(df, color_by, highlight=(), labels=None, basemap=None):
     return {"data": traces, "layout": lay}
 
 
-def pca_scatter(points, labels_by_key, names, var, axis_words, cluster_names, outliers=()):
-    """The clusters in two dimensions (PCA): one point per authority, coloured by its cluster; a ring marks the
-    authorities flagged as outliers. points: key -> [pc1, pc2]; cluster_names: cluster -> legend name."""
+def pca_scatter(points, labels_by_key, names, var, axis_words, cluster_names, outliers=(), color=T.cluster_color):
+    """The clusters in two dimensions (PCA): one point per authority, coloured by its cluster (color: cluster ->
+    colour); a ring marks the authorities flagged as outliers. points: key -> [pc1, pc2]; cluster_names: cluster -> legend name."""
     traces = []
     keys = [k for k in points if k in labels_by_key]
     for c in sorted({labels_by_key[k] for k in keys}):
         ks = [k for k in keys if labels_by_key[k] == c]
         traces.append({"type": "scatter", "mode": "markers", "x": [points[k][0] for k in ks], "y": [points[k][1] for k in ks],
                        "name": cluster_names[c], "text": [names.get(k, k) for k in ks],
-                       "marker": {"size": 8, "color": T.cluster_color(c), "opacity": 0.85, "line": {"color": T.SURFACE, "width": 1}},
+                       "marker": {"size": 8, "color": color(c), "opacity": 0.85, "line": {"color": T.SURFACE, "width": 1}},
                        "hovertemplate": "<b>%{text}</b><br>" + cluster_names[c] + "<br>רכיב 1: %{x:.2f} · רכיב 2: %{y:.2f}<extra></extra>"})
     out = [k for k in keys if k in outliers]
     if out:

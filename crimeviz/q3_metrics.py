@@ -50,7 +50,7 @@ def quantile(sorted_vals, p):
 @dataclass
 class Entity:
     id: str
-    level: str          # 'type' | 'group' | 'category'
+    level: str          # 'type' | 'category'
     code: str
     name: str
     label: str
@@ -80,10 +80,6 @@ class Q3Data:
         names = {}
         for t in P["types"]:
             names[t["name"]] = names.get(t["name"], 0) + 1
-        for g in P["groups"]:
-            s = P["groupSeries"][g["code"]]
-            self.entities["g:" + g["code"]] = Entity("g:" + g["code"], "group", g["code"], g["name"], g["name"], g["code"], g["name"],
-                                                     s.get("records", s["cases"]), s["cases"])
         for t in P["types"]:
             s = P["typeSeries"][t["code"]]
             gn = gname.get(t["group"], "")
@@ -111,26 +107,21 @@ class Q3Data:
     def types(self):
         return [e for e in self.entities.values() if e.level == "type"]
 
-    def category_series(self, cat_id, district=None, unit="cases"):
-        """Per period: 'cases' = all distinct cases, 'total' = all records, a category id = distinct cases
+    def category_series(self, cat_id, unit="cases"):
+        """Per period, nationally: 'cases' = all distinct cases, 'total' = all records, a category id = distinct cases
         with an offence of that character (unit='records': its offence records, used where shares add up)."""
         P = self.payload
         if cat_id == "cases":
-            return list(P["districtTotal"][district]["cases"] if district else P["total"]["cases"])
+            return list(P["total"]["cases"])
         if cat_id == "total":
-            return list(P["districtTotal"][district]["records"] if district else P["total"]["records"])
+            return list(P["total"]["records"])
         if unit != "records":
-            src = P["categoryCases"]["districts"].get(district, {}) if district else P["categoryCases"]["national"]
-            return list(src.get(cat_id, [0] * len(self.periods)))
+            return list(P["categoryCases"]["national"].get(cat_id, [0] * len(self.periods)))
         out = [0] * len(self.periods)
         for e in self.types():
             if e.category == cat_id:
                 out = [a + b for a, b in zip(out, e.records)]
         return out
-
-    def type_in_district(self, code, district):
-        arr = self.payload["districtTypes"].get(district, {}).get(code)
-        return list(arr) if arr else [0] * len(self.periods)
 
 
 def volume(e):
@@ -153,7 +144,8 @@ def profile_periods(D, years=None):
     return [{"i": i, "year": y, "q": k + 1} for y in ys for k, i in enumerate(D.year_periods(y))]
 
 
-def profile(D, ents, mode="season", years=None):
+def profile(D, ents, years=None):
+    """Each quarter relative to its own year: log share of all records, minus the year's level and slope."""
     pp = profile_periods(D, years)
     tot = D.total()["records"]
     ys = sorted({p["year"] for p in pp})
@@ -161,10 +153,6 @@ def profile(D, ents, mode="season", years=None):
     Dv = []
     for e in ents:
         L = [math.log((e.records[p["i"]] + pseudo) / tot[p["i"]]) for p in pp]
-        if mode == "raw":
-            m = mean(L)
-            Dv.append([x - m for x in L])
-            continue
         lev = [median(L[k * 4:k * 4 + 4]) for k in range(len(ys))]
         out = [0.0] * len(L)
         for k in range(len(ys)):
@@ -176,7 +164,7 @@ def profile(D, ents, mode="season", years=None):
                 out[k * 4 + q] = z[q] - c
         Dv.append(out)
     w = [math.sqrt(volume(e)) for e in ents]
-    return {"ents": ents, "w": w, "pp": pp, "Dv": Dv, "mode": mode}
+    return {"ents": ents, "w": w, "pp": pp, "Dv": Dv}
 
 
 def noise_zone(e):

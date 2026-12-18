@@ -140,14 +140,10 @@ def test_map_quartiles_and_clusters_cover_every_authority():
 
 
 def test_flagged_authorities_stay_in_the_clusters():
-    """Outliers are only flagged: they keep their cluster, and leaving them out moves few of the others."""
+    """Outliers are only flagged: they keep their cluster."""
     for kk in ("3", "4"):
         info = CL["crime"]["by_k"][kk]
-        flagged = set(info["tiny"]) | set(info["far"])
-        assert flagged <= set(info["labels"])
-        w = info["without_flagged"]
-        assert sorted(w["removed"]) == sorted(flagged) and w["of"] == len(info["labels"]) - len(flagged)
-        assert 0 <= w["ari"] <= 1 and len(w["moved"]) < w["of"] and not set(w["moved"]) & flagged
+        assert set(info["tiny"]) | set(info["far"]) <= set(info["labels"])
 
 
 def test_cluster_profiles_sizes_and_outliers():
@@ -174,7 +170,7 @@ def test_bubble_axes_quarter_range_and_composition_labels():
     gaps = [math.log10(b) - math.log10(a) for a, b in zip(ticks, ticks[1:])]
     assert min(gaps) >= (xr[1] - xr[0]) / 10 - 1e-9                          # no crowding around 1
     D3 = data.q3()
-    profc = M3.profile(D3, M3.category_entities(D3), "season", list(D3.complete_years()))
+    profc = M3.profile(D3, M3.category_entities(D3), list(D3.complete_years()))
     lo, hi = C3.quarter_range(profc)
     devs = [abs(math.log(v["ratio"])) for q in (1, 2, 3, 4) for r in M3.signature(profc, q) for v in r["vals"]]
     assert abs(lo * hi - 1) < 1e-9 and sum(d <= math.log(hi) + 1e-12 for d in devs) / len(devs) >= C3.COVER

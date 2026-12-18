@@ -15,6 +15,7 @@ YEAR = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"]
 LEVEL = ["#d1495b", "#eda100", "#1b9e8f"]              # low, middle, high
 DIV_NEG, DIV_MID, DIV_POS = "#2b6cb0", "#eef0f2", "#c53030"   # Q3 similarity: blue = weak, red = strong
 CLUSTER = ["#2a78d6", "#d95926", "#199e70", "#9085e9", "#c98500", "#d55181"]
+SOCIO_GROUP = ["#0b6e78", "#e3b23c", "#6b2d5c", "#5b8fa8", "#b03a2e", "#9e9d24"]   # Q2 socio-economic groups, unlike CLUSTER
 QUARTILE = ["#1baf7a", "#eda100", "#e05a47", "#8e3b8f"]   # quartiles of a rate, low to high
 DISTRICT_ORDER = ["ירושלים", "הצפון", "חיפה", "המרכז", "תל אביב", "הדרום", "אזור יהודה והשומרון"]
 DISTRICT = ["#2a78d6", "#eb6834", "#1baf7a", "#b8336a", "#eda100", "#6250d6", "#0f9fb5"]   # same order
@@ -32,6 +33,10 @@ def district_color(name):
 
 def cluster_color(k):
     return CLUSTER[(int(k) - 1) % len(CLUSTER)]
+
+
+def socio_color(k):
+    return SOCIO_GROUP[(int(k) - 1) % len(SOCIO_GROUP)]
 
 
 def diverging_scale():

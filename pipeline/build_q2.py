@@ -2,7 +2,6 @@
 economic variables, and K-means clusters of the offence shares (K = 2..6) with outlier flags (docs/DATA.md)."""
 import os
 import numpy as np
-from scipy.optimize import linear_sum_assignment
 from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
 from sklearn.metrics import adjusted_rand_score, silhouette_score
@@ -13,47 +12,6 @@ YEARS = [2022, 2023, 2024]
 KS = [2, 3, 4, 5, 6]
 SOCIO = ["ses", "wage", "unemp", "dependency", "acad"]
 FAR_Z = 6.0   # "far" outlier: robust z-score of the distance to its cluster centre above this (median and MAD)
-
-
-def density_group(d):
-    if d is None or not np.isfinite(d):
-        return None
-    return "high" if d > 3000 else ("mid" if d >= 1000 else "low")
-
-
-def sensitivity(X, keys, lab, k, flagged):
-    """How much the flagged authorities (tiny cluster or far from their centre) move the others: the same
-    standardisation and K-Means run again without them, compared with the published labels of everyone else.
-    ari = adjusted Rand index (1 = the same grouping); moved = authorities whose cluster changes after the best
-    matching of the cluster numbers. Like for like: a cluster made only of flagged authorities is left out of the
-    re-run (k_rerun = k minus those clusters), so the others are not forced into an extra group. Only reported on the
-    page; the published clusters keep every authority."""
-    if not flagged:
-        return None
-    keep = [i for i, kk in enumerate(keys) if kk not in flagged]
-    old = np.asarray(lab)[keep]
-    k2 = len(set(old.tolist()))
-    Z2 = StandardScaler().fit_transform(np.asarray(X)[keep])
-    lab2 = KMeans(n_clusters=k2, random_state=42, n_init=10).fit_predict(Z2)
-    cont = np.zeros((k, k2))
-    for a, b in zip(old, lab2):
-        cont[a, b] += 1
-    rows, cols = linear_sum_assignment(-cont)
-    to_old = {int(c): int(r) for r, c in zip(rows, cols)}
-    moved = [keys[i] for i, b in zip(keep, lab2) if to_old[int(b)] != int(lab[i])]
-    return {"removed": sorted(flagged), "k_rerun": k2, "ari": round(float(adjusted_rand_score(old, lab2)), 3), "moved": moved, "of": len(keep)}
-
-
-def flagged_quarters(m, crime):
-    """Records by quarter and offence character for every authority flagged (tiny or far) at any K, so the page can
-    say when its unusual records were made. Counts only; nothing here feeds the clustering."""
-    keys = sorted({kk for v in crime.values() for kk in v["tiny"] + v["far"]})
-    g = m[m["key"].isin(keys)]
-    out = {}
-    for kk in keys:
-        t = g[g["key"] == kk].groupby([g["Year"] + "-" + g["Quarter"], "cat"]).size().unstack(fill_value=0)
-        out[kk] = {"periods": t.index.tolist(), "counts": {c: [int(v) for v in t[c]] for c in t.columns}}
-    return out
 
 
 def cluster_all(X, keys):
@@ -76,7 +34,6 @@ def cluster_all(X, keys):
             "far": [kk for kk, z in zip(keys, rz) if z > FAR_Z],
             "robust_z": {kk: round(float(z), 2) for kk, z in zip(keys, rz)},
         }
-        out[str(k)]["without_flagged"] = sensitivity(X, keys, lab, k, set(out[str(k)]["tiny"]) | set(out[str(k)]["far"]))
     pca = PCA(n_components=2, random_state=42).fit(Z)
     P = pca.transform(Z)
     loadings = pca.components_.T  # variables x 2
@@ -87,7 +44,6 @@ def cluster_all(X, keys):
 def build(police):
     A = C.authorities(2023)
     A["density"] = A["population"] / A["area"]
-    A["density_group"] = A["density"].map(density_group)
     xy = C.coordinates(A)
     A["lat"], A["lon"], A["coord_source"] = [p[0] for p in xy], [p[1] for p in xy], [p[2] for p in xy]
 
@@ -110,17 +66,14 @@ def build(police):
     soc = A.dropna(subset=SOCIO).reset_index(drop=True)
     socio, socio_pca, socio_var, socio_load = cluster_all(soc[SOCIO].values, soc["key"].tolist())
 
-    cols = ["key", "name", "code", "status", "district", "population", "area", "density", "density_group", "density_cbs",
+    cols = ["key", "name", "code", "status", "district", "population", "area", "density", "density_cbs",
             "lat", "lon", "coord_source", "dist_ta"] + C.COUNT_COLS + ["total", "cases", "rate"] + SOCIO
     meta = {
         "years": YEARS, "records_read": int(n_read), "records_valid": int(len(d)), "records_assigned": int(d["key"].notna().sum()),
         "unassigned": {k: int(v) for k, v in reason.value_counts().items()},
         "authorities": int(len(A)), "authorities_with_records": int((A["total"] > 0).sum()),
-        "by_status": {s: int((A["status"] == s).sum()) for s in C.STATUSES},
         "no_density": A[A["density"].isna()]["name"].tolist(),
         "coords_missing": A[A["lat"].isna()]["name"].tolist(),
-        "coords_corrected": A[A["coord_source"].notna() & (A["coord_source"] != "city_coordinates.csv")]["name"].tolist(),
-        "flagged_quarters": flagged_quarters(m, crime),
         "socio_rows": int(len(soc)), "socio_columns": {v: C.header(2023, j) for v, j in zip(SOCIO, [250, 138, 105, 33, 171])},
     }
     clusters = {"crime": {"features": C.CATEGORY_IDS, "by_k": crime, "pca": crime_pca, "pca_var": crime_var, "pca_loadings": crime_load},
