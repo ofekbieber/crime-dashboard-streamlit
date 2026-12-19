@@ -159,3 +159,38 @@ def test_q2_socio_groups_have_letters_and_their_own_colours():
     assert [n.split(" (")[0] for n in names] == [f"קבוצה חברתית־כלכלית {ch}" for ch in "אבג"]
     assert {t["marker"]["color"] for t in groups} <= set(theme.SOCIO_GROUP)
     assert not set(theme.SOCIO_GROUP) & set(theme.CLUSTER)
+
+
+def _selected_in(fig):
+    plain = lambda t: re.sub("[\u2066-\u2069]|</?b>", "", t)
+    sel = [t for t in fig["data"] if plain(t.get("name", "")) == "רשויות שנבחרו"]
+    return sorted(plain(c[0]) for t in sel for c in t.get("customdata", []))
+
+
+def test_q2_search_marks_the_same_authorities_in_all_three_linked_charts_and_clear_empties_them():
+    at = run("views/q2_spatial.py")
+    at.multiselect(key="q2_search").set_value(["חיפה", "מטולה"]).run()
+    figs = figures(at)
+    for key in ("q2_map", "q2_pca_c", "q2_pca_s"):
+        assert _selected_in(figs[key]) == ["חיפה", "מטולה"], key
+    assert any("נבחרו 2 רשויות" in c.value and "הן מסומנות" in c.value for c in at.caption)
+    at.button(key="q2_clear").click().run()
+    assert at.multiselect(key="q2_search").value == []
+    assert all(_selected_in(f) == [] for f in figures(at).values())
+
+
+def test_q2_selection_caption_is_singular_for_one_authority_and_says_what_is_not_shown():
+    at = run("views/q2_spatial.py")
+    at.multiselect(key="q2_search").set_value(["צור הדסה"]).run()
+    cap = " ".join(c.value for c in at.caption)
+    assert "נבחרה רשות אחת: צור הדסה. היא מסומנת" in cap and "חסרים נתוני למ״ס" in cap
+    at.selectbox(key="q2_minpop").set_value(50000).run()
+    assert "לא מוצגות כרגע, כי מתחת לסף האוכלוסייה: צור הדסה" in " ".join(c.value for c in at.caption)
+
+
+def test_selected_names_reads_chart_selections_without_direction_marks(monkeypatch):
+    from crimeviz import ui
+    state = {"q2_pca_c": {"selection": {"points": [{"customdata": ["\u2067חיפה\u2069"]}, {"customdata": "רהט"}, {"x": 1}]}}}
+    monkeypatch.setattr(ui.st, "session_state", state)
+    assert ui.selected_names("q2_pca_c") == {"חיפה", "רהט"}
+    assert ui.selected_names("missing") == set()

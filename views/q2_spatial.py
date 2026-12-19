@@ -48,8 +48,14 @@ mode = st.radio("צביעת המפה", ["רביעוני שיעור הפשיעה"
 if chosen:
     names_sel = sorted(chosen)
     s1, s2 = st.columns([5, 1])
-    ui.caption_at(s1, f"נבחרו {ui.count(len(names_sel), 'רשות אחת', 'רשויות')}: " + ", ".join(names_sel[:10])
-                  + (f" ועוד {len(names_sel) - 10}" if len(names_sel) > 10 else "") + ". הן מסומנות במפה ובשני גרפי האשכולות.")
+    one = len(names_sel) == 1
+    hidden = [n for n in names_sel if n not in set(V["name"])]     # chosen by search, or before the population filter changed
+    no_socio = [n for n in names_sel if n not in hidden and next(k for k, v in NAMES.items() if v == n) not in CL["socio"]["pca"]]
+    ui.caption_at(s1, f"{'נבחרה' if one else 'נבחרו'} {ui.count(len(names_sel), 'רשות אחת', 'רשויות')}: " + ", ".join(names_sel[:10])
+                  + (f" ועוד {len(names_sel) - 10}" if len(names_sel) > 10 else "")
+                  + f". {'היא מסומנת' if one else 'הן מסומנות'} במפה ובשני גרפי האשכולות."
+                  + (f" חסרים נתוני למ״ס, ולכן לא בגרף החברתי־כלכלי: {', '.join(no_socio)}." if no_socio else "")
+                  + (f" לא מוצגות כרגע, כי מתחת לסף האוכלוסייה: {', '.join(hidden)}." if hidden else ""))
     s2.button("ניקוי הבחירה", on_click=clear_selection, key="q2_clear")
 else:
     ui.caption_at(st, "לחיצה על רשות במפה, או גרירת מלבן באחד מגרפי האשכולות למטה, מסמנת את הרשויות בשלושת התרשימים.")

@@ -180,3 +180,16 @@ def test_bubble_axes_quarter_range_and_composition_labels():
     top = C1.ses_composition(comp, CATS, LAB)["data"][0]
     assert top["text"] == [str(n) for n in comp["n"]]
     assert all(cd[0] == ("רשות אחת" if n == 1 else f"{n} רשויות") for cd, n in zip(top["customdata"], comp["n"]))
+
+
+def test_cluster_chart_marks_the_selected_authorities_and_fades_the_rest():
+    pts = {"a": [0.0, 1.0], "b": [1.0, 0.0], "c": [2.0, 2.0]}
+    args = (pts, {"a": 1, "b": 2, "c": 1}, {"a": "אלף", "b": "בית", "c": "גימל"}, [0.4, 0.2], ["x", "y"], {1: "אשכול 1", 2: "אשכול 2"})
+    f = C2.pca_scatter(*args, highlight={"b"})
+    sel = [t for t in f["data"] if t["name"] == "רשויות שנבחרו"]
+    assert len(sel) == 1 and sel[0]["x"] == [1.0] and sel[0]["customdata"] == [["בית"]]
+    ops = {t["name"]: t["marker"]["opacity"] for t in f["data"] if t["name"].startswith("אשכול")}
+    assert ops == {"אשכול 1": [0.18, 0.18], "אשכול 2": [0.85]}
+    plain = C2.pca_scatter(*args)
+    assert all(t["name"] != "רשויות שנבחרו" for t in plain["data"])
+    assert all(o == 0.85 for t in plain["data"] if t["name"].startswith("אשכול") for o in t["marker"]["opacity"])
