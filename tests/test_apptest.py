@@ -159,3 +159,15 @@ def test_q2_socio_groups_have_letters_and_their_own_colours():
     assert [n.split(" (")[0] for n in names] == [f"קבוצה חברתית־כלכלית {ch}" for ch in "אבג"]
     assert {t["marker"]["color"] for t in groups} <= set(theme.SOCIO_GROUP)
     assert not set(theme.SOCIO_GROUP) & set(theme.CLUSTER)
+
+
+def test_q2_search_marks_the_same_authorities_on_the_map_and_both_cluster_charts():
+    at = run("views/q2_spatial.py")
+    at.multiselect(key="q2_search").set_value(["חיפה", "מטולה"]).run()
+    figs = figures(at)
+    plain = lambda t: re.sub("[\u2066-\u2069]|</?b>", "", t)
+    for key in ("q2_pca_c", "q2_pca_s"):
+        found = [t for t in figs[key]["data"] if plain(t.get("name", "")) == "תוצאות החיפוש"]
+        assert found and sorted(plain(x) for x in found[0]["text"]) == ["חיפה", "מטולה"]
+    halo = [t for t in figs["q2_map"]["data"] if plain(t.get("name", "")) == "תוצאות החיפוש"]
+    assert halo and len(halo[0]["lat"]) == 2

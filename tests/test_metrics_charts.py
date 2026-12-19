@@ -180,3 +180,13 @@ def test_bubble_axes_quarter_range_and_composition_labels():
     top = C1.ses_composition(comp, CATS, LAB)["data"][0]
     assert top["text"] == [str(n) for n in comp["n"]]
     assert all(cd[0] == ("רשות אחת" if n == 1 else f"{n} רשויות") for cd, n in zip(top["customdata"], comp["n"]))
+
+
+def test_cluster_chart_marks_the_searched_authorities_under_their_points():
+    pts = {"a": [0.0, 1.0], "b": [1.0, 0.0], "c": [2.0, 2.0]}
+    f = C2.pca_scatter(pts, {"a": 1, "b": 2, "c": 1}, {"a": "אלף", "b": "בית", "c": "גימל"}, [0.4, 0.2], ["x", "y"],
+                       {1: "אשכול 1", 2: "אשכול 2"}, highlight=["בית", "דלת"])
+    halo = f["data"][0]   # drawn first, so it lies under the point
+    assert halo["name"] == "תוצאות החיפוש" and halo["x"] == [1.0] and halo["y"] == [0.0] and halo["marker"]["color"] == C2.SEARCH_HALO
+    assert "תוצאות החיפוש" not in [t["name"] for t in C2.pca_scatter(pts, {"a": 1, "b": 2, "c": 1}, {}, [0.4, 0.2], ["x", "y"],
+                                                                      {1: "1", 2: "2"})["data"]]

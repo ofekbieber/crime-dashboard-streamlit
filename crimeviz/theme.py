@@ -127,6 +127,8 @@ h1, h2, h3 {{ font-family: {FONT_DISPLAY}; color: {INK}; letter-spacing: 0; }}
 .cv-tm-num {{ font-weight: 700; font-size: .95rem; }}
 .cv-tm-sub {{ font-size: .76rem; color: {INK3}; margin-bottom: -.7rem; }}
 .cv-note {{ color: {INK2}; font-size: .88rem; background: {WASH}; border-radius: 6px; padding: .45rem .75rem; margin: .3rem 0 .6rem; }}
+.cv-note ul {{ margin: .25rem 0 0; padding-inline-start: 1.1rem; }}
+.cv-note li {{ margin: .15rem 0; }}
 .cv-card {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 10px; padding: .8rem 1rem; height: 100%; }}
 .cv-card h4 {{ margin: 0 0 .3rem; font-size: 1rem; }}
 .cv-chip {{ display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-inline-end: .35rem; vertical-align: middle; }}

@@ -19,10 +19,17 @@ c1, c2, c3 = ui.filter_bar(3)
 min_pop = c1.selectbox("גודל אוכלוסייה", [0, 5000, 20000, 50000], key="q2_minpop",
                        format_func=lambda v: "כל הרשויות" if v == 0 else f"לפחות {v:,} תושבים")
 K = c2.radio("מספר אשכולות", [2, 3, 4, 5, 6], index=1, horizontal=True, key="q2_k")
-search = c3.multiselect("חיפוש רשות במפה", sorted(A["name"]), key="q2_search", placeholder="הקלידו שם רשות")
+search = c3.multiselect("חיפוש רשות (במפה ובתרשימי האשכולות)", sorted(A["name"]), key="q2_search", placeholder="הקלידו שם רשות")
 
 V = A[A["population"] >= min_pop]
 ui.caption_at(st, f"רשויות בתצוגה: {len(V)} מתוך {len(A)}. שיעור = רשומות עבירה לכל 1,000 תושבים בשנה, ממוצע 2022–2024.")
+if search:   # the search marks the same authorities on the map and on both cluster charts (linked views)
+    shown = [n for n in search if n in set(V["name"])]
+    hidden = [n for n in search if n not in shown]
+    no_socio = [n for n in shown if A.loc[A["name"] == n, "key"].iloc[0] not in CL["socio"]["pca"]]
+    ui.caption_at(st, (f"{'מסומנת' if len(shown) == 1 else 'מסומנות'} בעיגול כהה במפה ובשני תרשימי האשכולות שמתחתיה: {', '.join(shown)}." if shown else "")
+                  + (f" חסרים נתוני למ״ס, ולכן לא בתרשים החברתי־כלכלי: {', '.join(no_socio)}." if no_socio else "")
+                  + (f" {'לא מוצגת' if len(hidden) == 1 else 'לא מוצגות'}, כי מתחת לסף האוכלוסייה: {', '.join(hidden)}." if hidden else ""))
 
 info = CL["crime"]["by_k"][str(K)]
 labels = {k: int(v) for k, v in info["labels"].items()}
@@ -72,12 +79,13 @@ with tab_map:
     p1, p2 = st.columns(2)
     with p1:
         ui.md_at(st, "**לפי הרכב העבירות**")
-        ui.chart(C.pca_scatter(in_view(CL["crime"]["pca"]), labels, NAMES, CL["crime"]["pca_var"], cw, cl_names, outliers=set(outl)), key="q2_pca_c")
+        ui.chart(C.pca_scatter(in_view(CL["crime"]["pca"]), labels, NAMES, CL["crime"]["pca_var"], cw, cl_names, outliers=set(outl),
+                               highlight=search), key="q2_pca_c")
     with p2:
         ui.md_at(st, "**לפי המצב החברתי־כלכלי (הלמ״ס 2023)**")
         ui.chart(C.pca_scatter(in_view(CL["socio"]["pca"]), slabels, NAMES, CL["socio"]["pca_var"], sw, s_names,
-                               outliers=set(sinfo["tiny"]) | set(sinfo["far"]), color=T.socio_color), key="q2_pca_s")
-    ui.unit(f"נקודה = רשות; טבעת = רשות חריגה; נקודות קרובות = רשויות דומות. אלה שתי חלוקות נפרדות של הרשויות, כל אחת ל-{K}: "
+                               outliers=set(sinfo["tiny"]) | set(sinfo["far"]), color=T.socio_color, highlight=search), key="q2_pca_s")
+    ui.unit(f"נקודה = רשות; טבעת = רשות חריגה; עיגול כהה = רשות שחיפשתם, מסומנת גם במפה; נקודות קרובות = רשויות דומות. אלה שתי חלוקות נפרדות של הרשויות, כל אחת ל-{K}: "
             "לפי הרכב העבירות (אשכולות 1, 2, 3...) ולפי חמשת המשתנים של הלמ״ס (קבוצות א, ב, ג...), ולכן קבוצה א אינה אשכול 1. "
             "לצירים אין יחידות: כל ציר מסכם כמה משתנים, וכתוב עליו מה הוא מבדיל.")
 

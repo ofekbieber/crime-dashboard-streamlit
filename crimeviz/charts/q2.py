@@ -43,6 +43,9 @@ def tile_layers():
         return []
     return [{"sourcetype": "raster", "source": [MAP_TILES], "below": "traces", "opacity": 0.8, "sourceattribution": MAP_TILES_ATTRIBUTION}]
 
+SEARCH_HALO = "#1d3557"   # the authorities found by the search, the same on the map and on both cluster charts
+
+
 def map_figure(df, color_by, highlight=(), labels=None, basemap=None):
     """Authorities on the map, coloured by quartile (column q, 0-3) or cluster (column cluster); size grows with the
     square root of the population. highlight: names found by the search, drawn with a dark halo."""
@@ -60,7 +63,7 @@ def map_figure(df, color_by, highlight=(), labels=None, basemap=None):
     hl = df[df["name"].isin(highlight)]
     if len(hl):
         traces.append({"type": "scattermap", "lat": hl["lat"].tolist(), "lon": hl["lon"].tolist(), "mode": "markers", "name": "תוצאות החיפוש",
-                       "marker": {"size": [s + 10 for s in size(hl["population"])], "color": "#1d3557", "opacity": 0.9}, "hoverinfo": "skip", "showlegend": True})
+                       "marker": {"size": [s + 10 for s in size(hl["population"])], "color": SEARCH_HALO, "opacity": 0.9}, "hoverinfo": "skip", "showlegend": True})
     if color_by == "quartile":
         for q in range(4):
             g = df[df["q"] == q]
@@ -82,11 +85,17 @@ def map_figure(df, color_by, highlight=(), labels=None, basemap=None):
     return {"data": traces, "layout": lay}
 
 
-def pca_scatter(points, labels_by_key, names, var, axis_words, cluster_names, outliers=(), color=T.cluster_color):
+def pca_scatter(points, labels_by_key, names, var, axis_words, cluster_names, outliers=(), color=T.cluster_color, highlight=()):
     """The clusters in two dimensions (PCA): one point per authority, coloured by its cluster (color: cluster ->
-    colour); a ring marks the authorities flagged as outliers. points: key -> [pc1, pc2]; cluster_names: cluster -> legend name."""
+    colour); a ring marks the authorities flagged as outliers. points: key -> [pc1, pc2]; cluster_names: cluster -> legend name.
+    highlight: names found by the search, drawn with the same dark halo as on the map (linked views)."""
     traces = []
     keys = [k for k in points if k in labels_by_key]
+    found = [k for k in keys if names.get(k, k) in set(highlight)]
+    if found:   # first, so the halo lies under the point
+        traces.append({"type": "scatter", "mode": "markers+text", "x": [points[k][0] for k in found], "y": [points[k][1] for k in found],
+                       "name": "תוצאות החיפוש", "text": [f"<b>{names.get(k, k)}</b>" for k in found], "textposition": "bottom center",
+                       "textfont": {"size": 12, "color": SEARCH_HALO}, "marker": {"size": 18, "color": SEARCH_HALO, "opacity": 0.9}, "hoverinfo": "skip"})
     for c in sorted({labels_by_key[k] for k in keys}):
         ks = [k for k in keys if labels_by_key[k] == c]
         traces.append({"type": "scatter", "mode": "markers", "x": [points[k][0] for k in ks], "y": [points[k][1] for k in ks],
