@@ -25,7 +25,7 @@ def _ratio_axis(title, lo, hi, **extra):
     last one, so the labels around 1 do not crowd."""
     inside = [(v, t) for v, t in zip(RATIO_TICKS, RATIO_TEXT) if lo * 0.98 <= v <= hi * 1.02]
     gap = (math.log10(hi) - math.log10(lo)) / 10
-    ticks = [(1, "0")] if lo <= 1 <= hi else []
+    ticks = [(1, "כצפוי")] if lo <= 1 <= hi else []   # 0 = exactly as expected
     for side in (sorted([p for p in inside if p[0] > 1]), sorted([p for p in inside if p[0] < 1], reverse=True)):
         last = 0.0
         for v, t in side:
@@ -217,9 +217,10 @@ def quarter_panel(F, prof, years, b, lo, hi, provisional=(), strip_px=170):
     return {"data": data, "layout": lay}
 
 
-def bubbles(items, frame, quad_labels, x_title, y_title, cat_labels, max_size, n_labels=9):
+def bubbles(items, frame, quad_labels, x_title, y_title, cat_labels, max_size, n_labels=9, side_labels=None):
     """Change in the event quarter (x) against the mean change in the quarters after (y), both relative to the
-    expected level; size = cases in the quarter before; pale = inside the normal range; hollow = few cases.
+    expected level; size = records in the quarter before; pale = inside the normal range; hollow = few records.
+    side_labels: what each end of the two centre lines means, as (left, right, bottom, top).
     One trace per offence character, so the legend shows and hides characters; the axes cover every bubble."""
     xs = [f[0] for f in frame] or [1]
     ys = [f[1] for f in frame] or [1]
@@ -253,9 +254,18 @@ def bubbles(items, frame, quad_labels, x_title, y_title, cat_labels, max_size, n
            {"x": math.log10(hi_x), "y": math.log10(lo_y), "xref": "x", "yref": "y", "text": quad_labels[1], "showarrow": False, "xanchor": "right", "yanchor": "bottom", "font": {"size": 11, "color": T.INK3}},
            {"x": math.log10(lo_x), "y": math.log10(lo_y), "xref": "x", "yref": "y", "text": quad_labels[2], "showarrow": False, "xanchor": "left", "yanchor": "bottom", "font": {"size": 11, "color": T.INK3}},
            {"x": math.log10(lo_x), "y": math.log10(hi_y), "xref": "x", "yref": "y", "text": quad_labels[3], "showarrow": False, "xanchor": "left", "yanchor": "top", "font": {"size": 11, "color": T.INK3}}]
+    if side_labels:
+        # what each end of each axis means, written outside the plot at the ends of the axes: under the left and
+        # right ends of the x axis (a row below its tick labels and title), and beside the bottom and top of the y axis
+        left, right, bottom, top = side_labels
+        side = {"showarrow": False, "xref": "paper", "yref": "paper", "font": {"size": 12, "color": T.INK2}}
+        ann += [dict(side, x=0, y=0, text=f"<b>{left}</b>", xanchor="left", yanchor="top", yshift=-50),
+                dict(side, x=1, y=0, text=f"<b>{right}</b>", xanchor="right", yanchor="top", yshift=-50),
+                dict(side, x=0, y=0, text=f"<b>{bottom}</b>", xanchor="right", yanchor="bottom", xshift=-40, textangle=-90),
+                dict(side, x=0, y=1, text=f"<b>{top}</b>", xanchor="right", yanchor="top", xshift=-40, textangle=-90)]
     lay = T.base_layout(600, xaxis=_ratio_axis(x_title, lo_x, hi_x), yaxis=_ratio_axis(y_title, lo_y, hi_y), shapes=shapes, annotations=ann)
-    # the legend above the plot, clear of the corner labels
-    lay["margin"] = dict(lay["margin"], t=64)
+    # the legend above the plot, clear of the corner labels; room below and left for the axis-end labels
+    lay["margin"] = dict(lay["margin"], t=64, **({"b": 84, "l": 64} if side_labels else {}))
     lay["legend"] = dict(lay["legend"], y=1.06)
     return {"data": data, "layout": lay}
 

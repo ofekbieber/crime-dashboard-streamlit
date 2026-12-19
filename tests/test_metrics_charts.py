@@ -190,3 +190,17 @@ def test_cluster_chart_marks_the_searched_authorities_under_their_points():
     assert halo["name"] == "תוצאות החיפוש" and halo["x"] == [1.0] and halo["y"] == [0.0] and halo["marker"]["color"] == C2.SEARCH_HALO
     assert "תוצאות החיפוש" not in [t["name"] for t in C2.pca_scatter(pts, {"a": 1, "b": 2, "c": 1}, {}, [0.4, 0.2], ["x", "y"],
                                                                       {1: "1", 2: "2"})["data"]]
+
+
+def test_bubble_axes_say_what_each_side_means():
+    from crimeviz.charts import q3 as C3
+    items = [{"id": "a", "label": "א", "x": 1.5, "y": 0.8, "size": 50, "cat": "violence", "faint": False, "hollow": False, "tip": "t"},
+             {"id": "b", "label": "ב", "x": 0.6, "y": 1.3, "size": 30, "cat": "order", "faint": True, "hollow": False, "tip": "t"}]
+    sides = ("פחות מהצפוי", "יותר מהצפוי", "מתחת לצפוי", "מעל הצפוי")
+    f = C3.bubbles(items, [(d["x"], d["y"]) for d in items], ["1", "2", "3", "4"], "x", "y", {}, 50, side_labels=sides)
+    ann = {a["text"].replace("<b>", "").replace("</b>", ""): a for a in f["layout"]["annotations"]}
+    assert ann["פחות מהצפוי"]["x"] == 0 and ann["יותר מהצפוי"]["x"] == 1          # left and right ends of the x axis
+    assert ann["מתחת לצפוי"]["y"] == 0 and ann["מעל הצפוי"]["y"] == 1             # bottom and top of the y axis
+    assert all(ann[s]["xref"] == "paper" for s in sides)
+    for ax in ("xaxis", "yaxis"):
+        assert "כצפוי" in f["layout"][ax]["ticktext"] and "0" not in f["layout"][ax]["ticktext"]
