@@ -81,9 +81,31 @@ def legend(items):
 PLOTLY_CONFIG = {"displaylogo": False, "responsive": True, "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d"]}
 
 
-def chart(fig, key=None):
-    # theme=None keeps the project's colours and fonts; bidi.figure gives Hebrew chart text a right-to-left base
-    st.plotly_chart(bidi.figure(fig), config=PLOTLY_CONFIG, key=key, theme=None, width="stretch")
+SELECT_CONFIG = {"displaylogo": False, "responsive": True, "modeBarButtonsToRemove": ["autoScale2d"]}
+
+
+def chart(fig, key=None, select=False):
+    # theme=None keeps the project's colours and fonts; bidi.figure gives Hebrew chart text a right-to-left base.
+    # select=True: clicking or dragging over points selects them, and the selection comes back to the page.
+    if not select:
+        st.plotly_chart(bidi.figure(fig), config=PLOTLY_CONFIG, key=key, theme=None, width="stretch")
+        return None
+    return st.plotly_chart(bidi.figure(fig), config=SELECT_CONFIG, key=key, theme=None, width="stretch",
+                           on_select="rerun", selection_mode=("points", "box", "lasso"))
+
+
+def selected_names(key):
+    """Names of the authorities selected in a chart (each point carries its name as customdata[0])."""
+    ev = st.session_state.get(key) or {}
+    pts = (ev.get("selection") or {}).get("points") or []
+    out = set()
+    for p in pts:
+        cd = p.get("customdata")
+        name = cd[0] if isinstance(cd, (list, tuple)) and cd else cd
+        if isinstance(name, str):
+            # the chart text went through bidi.figure: drop its invisible direction marks to get the plain name back
+            out.add(name.translate({c: None for c in (0x200E, 0x200F, 0x2066, 0x2067, 0x2068, 0x2069)}).strip())
+    return out
 
 
 def table(df, key=None, height=None, column_config=None, decimals=None):

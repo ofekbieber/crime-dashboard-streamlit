@@ -15,7 +15,7 @@ Y = q1[q1["year"] == y]
 ui.md_at(k1, f'<div class="cv-card cv-kpi"><b>{q2m["authorities"]}</b><span>רשויות מקומיות (הלמ״ס 2023)</span></div>', unsafe_allow_html=True)
 ui.md_at(k2, f'<div class="cv-card cv-kpi"><b>{sum(D.total()["cases"]):,}</b><span>תיקים ב-{D.periods[0]["year"]}–{D.periods[-1]["year"]}</span></div>', unsafe_allow_html=True)
 ui.md_at(k3, f'<div class="cv-card cv-kpi"><b>{Mx.weighted_rate(Y, "offences"):.1f}</b><span>רשומות עבירה לכל 1,000 תושבים ב-{y} (משוקלל)</span></div>', unsafe_allow_html=True)
-ui.md_at(k4, f'<div class="cv-card cv-kpi"><b>7</b><span>קטגוריות עבירה, אחידות בכל הפרויקט</span></div>', unsafe_allow_html=True)
+ui.md_at(k4, f'<div class="cv-card cv-kpi"><b>7</b><span>קטגוריות עבירה</span></div>', unsafe_allow_html=True)
 st.write("")
 
 cards = [

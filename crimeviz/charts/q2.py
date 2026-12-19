@@ -43,12 +43,9 @@ def tile_layers():
         return []
     return [{"sourcetype": "raster", "source": [MAP_TILES], "below": "traces", "opacity": 0.8, "sourceattribution": MAP_TILES_ATTRIBUTION}]
 
-SEARCH_HALO = "#1d3557"   # the authorities found by the search, the same on the map and on both cluster charts
-
-
 def map_figure(df, color_by, highlight=(), labels=None, basemap=None):
     """Authorities on the map, coloured by quartile (column q, 0-3) or cluster (column cluster); size grows with the
-    square root of the population. highlight: names found by the search, drawn with a dark halo."""
+    square root of the population. highlight: names selected (search, or chosen in any linked chart), drawn with a dark halo."""
     traces = []
     size = lambda pop: (6 + 26 * np.sqrt(np.sqrt(pop) / np.sqrt(df["population"].max()))).round(1).tolist()
 
@@ -62,8 +59,9 @@ def map_figure(df, color_by, highlight=(), labels=None, basemap=None):
     # halo under the authorities found by the search (scattermap has no marker outline)
     hl = df[df["name"].isin(highlight)]
     if len(hl):
-        traces.append({"type": "scattermap", "lat": hl["lat"].tolist(), "lon": hl["lon"].tolist(), "mode": "markers", "name": "תוצאות החיפוש",
-                       "marker": {"size": [s + 10 for s in size(hl["population"])], "color": SEARCH_HALO, "opacity": 0.9}, "hoverinfo": "skip", "showlegend": True})
+        traces.append({"type": "scattermap", "lat": hl["lat"].tolist(), "lon": hl["lon"].tolist(), "mode": "markers", "name": "רשויות שנבחרו",
+                       "marker": {"size": [s + 10 for s in size(hl["population"])], "color": "#1d3557", "opacity": 0.9},
+                       "customdata": [[n] for n in hl["name"]], "hoverinfo": "skip", "showlegend": True})
     if color_by == "quartile":
         for q in range(4):
             g = df[df["q"] == q]
@@ -82,26 +80,30 @@ def map_figure(df, color_by, highlight=(), labels=None, basemap=None):
                         legend={"orientation": "v", "yanchor": "top", "y": 0.98, "xanchor": "right", "x": 0.99, "bgcolor": "rgba(255,255,255,0.85)",
                                 "bordercolor": T.LINE, "borderwidth": 1, "font": {"size": 12}})
     lay.pop("xaxis"), lay.pop("yaxis")
+    lay["clickmode"] = "event+select"   # clicking an authority selects it (linked to the cluster charts)
     return {"data": traces, "layout": lay}
 
 
 def pca_scatter(points, labels_by_key, names, var, axis_words, cluster_names, outliers=(), color=T.cluster_color, highlight=()):
     """The clusters in two dimensions (PCA): one point per authority, coloured by its cluster (color: cluster ->
     colour); a ring marks the authorities flagged as outliers. points: key -> [pc1, pc2]; cluster_names: cluster -> legend name.
-    highlight: names found by the search, drawn with the same dark halo as on the map (linked views)."""
+    highlight: keys selected in a linked chart; the others fade and the selected get a dark ring."""
     traces = []
     keys = [k for k in points if k in labels_by_key]
-    found = [k for k in keys if names.get(k, k) in set(highlight)]
-    if found:   # first, so the halo lies under the point
-        traces.append({"type": "scatter", "mode": "markers+text", "x": [points[k][0] for k in found], "y": [points[k][1] for k in found],
-                       "name": "תוצאות החיפוש", "text": [f"<b>{names.get(k, k)}</b>" for k in found], "textposition": "bottom center",
-                       "textfont": {"size": 12, "color": SEARCH_HALO}, "marker": {"size": 18, "color": SEARCH_HALO, "opacity": 0.9}, "hoverinfo": "skip"})
+    hl = set(highlight)
     for c in sorted({labels_by_key[k] for k in keys}):
         ks = [k for k in keys if labels_by_key[k] == c]
+        op = [0.85 if not hl or k in hl else 0.18 for k in ks]
         traces.append({"type": "scatter", "mode": "markers", "x": [points[k][0] for k in ks], "y": [points[k][1] for k in ks],
-                       "name": cluster_names[c], "text": [names.get(k, k) for k in ks],
-                       "marker": {"size": 8, "color": color(c), "opacity": 0.85, "line": {"color": T.SURFACE, "width": 1}},
+                       "name": cluster_names[c], "text": [names.get(k, k) for k in ks], "customdata": [[names.get(k, k)] for k in ks],
+                       "marker": {"size": 8, "color": color(c), "opacity": op, "line": {"color": T.SURFACE, "width": 1}},
                        "hovertemplate": "<b>%{text}</b><br>" + cluster_names[c] + "<br>רכיב 1: %{x:.2f} · רכיב 2: %{y:.2f}<extra></extra>"})
+    sel = [k for k in keys if k in hl]
+    if sel:
+        traces.append({"type": "scatter", "mode": "markers+text" if len(sel) <= 12 else "markers", "x": [points[k][0] for k in sel],
+                       "y": [points[k][1] for k in sel], "name": "רשויות שנבחרו", "text": [names.get(k, k) for k in sel],
+                       "customdata": [[names.get(k, k)] for k in sel], "textposition": "bottom center", "textfont": {"size": 11, "color": T.INK},
+                       "marker": {"size": 15, "symbol": "diamond-open", "color": "#1d3557", "line": {"width": 2.5}}, "hoverinfo": "skip"})
     out = [k for k in keys if k in outliers]
     if out:
         traces.append({"type": "scatter", "mode": "markers+text", "x": [points[k][0] for k in out], "y": [points[k][1] for k in out],
@@ -111,4 +113,5 @@ def pca_scatter(points, labels_by_key, names, var, axis_words, cluster_names, ou
     lay = T.base_layout(440, xaxis=T.axis(f"רכיב 1 ({var[0] * 100:.0f}% מהשונות)<br>{axis_words[0]}", zeroline=True, zerolinecolor=T.AXIS),
                         yaxis=T.axis(f"רכיב 2 ({var[1] * 100:.0f}% מהשונות)<br>{axis_words[1]}", zeroline=True, zerolinecolor=T.AXIS))
     lay["margin"] = dict(lay["margin"], l=max(lay["margin"].get("l", 0), 72), b=max(lay["margin"].get("b", 0), 72))
+    lay["dragmode"] = "select"          # dragging a rectangle selects authorities (linked to the map and the other chart)
     return {"data": traces, "layout": lay}

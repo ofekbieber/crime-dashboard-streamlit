@@ -26,7 +26,7 @@ if len(F) < 3:
     ui.warning("נשארו פחות משלוש רשויות. הרחיבו את המסננים.")
     st.stop()
 
-tab_a, tab_b, tab_c, tab_t = st.tabs(["א · תחושת ביטחון ופשיעה", "ב · מצב כלכלי ופשיעה", "ג · פיזור לפי מחוז", "טבלה"])
+tab_a, tab_b, tab_c = st.tabs(["א · תחושת ביטחון ופשיעה", "ב · מצב כלכלי ופשיעה", "ג · פיזור לפי מחוז"])
 
 # ---------------------------------------------------------------- A: sense of safety
 with tab_a:
@@ -64,10 +64,3 @@ with tab_c:
     ui.finding(f"החציון הגבוה ביותר: <b>מחוז {top_d}</b>, {top['median']:.1f} רשומות לכל 1,000 תושבים ({ui.count(top['n'], 'רשות אחת', 'רשויות')}).")
     ui.chart(C.box_by_district(F), key="q1_box")
     ui.unit("נקודה = רשות. הקו בקופסה = חציון; הקופסה = מהרביעון התחתון עד העליון.")
-
-with tab_t:
-    show = F[["name", "district", "rate", "offences", "population", "ses", "wage", "unemp", "acad", "safety", "satisfaction"]].sort_values("rate", ascending=False)
-    ui.table(show.rename(columns={"name": "רשות", "district": "מחוז", "population": "אוכלוסייה", "ses": "אשכול", "wage": "שכר ממוצע לשכיר",
-                                  "unemp": "% מקבלי דמי אבטלה", "acad": "% בעלי תואר", "safety": "תחושת ביטחון", "satisfaction": "שביעות רצון מהאזור",
-                                  "offences": "רשומות עבירה", "rate": "שיעור לכל 1,000"}),
-             key="q1_table", height=520, decimals={"שכר ממוצע לשכיר": 0, "% מקבלי דמי אבטלה": 1, "% בעלי תואר": 1, "תחושת ביטחון": 1, "שביעות רצון מהאזור": 1, "שיעור לכל 1,000": 1})
