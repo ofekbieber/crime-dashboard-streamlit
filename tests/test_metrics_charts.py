@@ -114,14 +114,13 @@ def test_basemap_and_map_background():
     assert fig["layout"]["map"]["style"] == "white-bg" and len(fig["layout"]["map"]["layers"]) == 5 + len(C2.tile_layers())
 
 
-def test_district_boxes_share_one_colour_and_the_axis_names_them():
-    """The axis names each district, so a hue per box would only add noise: one colour for all, the order by median."""
+def test_district_colours_are_fixed_per_district():
+    """Each district keeps its own colour whatever the filter or the order of the boxes (colour follows the entity)."""
     d24 = q1[q1["year"] == 2024]
-    fig = C1.box_by_district(d24)
-    assert {t["marker"]["color"] for t in fig["data"]} == {T.SINGLE}
-    assert {t["name"] for t in fig["data"]} == set(T.DISTRICT_ORDER)
-    med = [d24.loc[d24["district"] == t["name"], "rate"].median() for t in fig["data"]]
-    assert med == sorted(med, reverse=True)
+    full = {t["name"]: t["marker"]["color"] for t in C1.box_by_district(d24)["data"]}
+    part = {t["name"]: t["marker"]["color"] for t in C1.box_by_district(d24[d24["district"].isin(["הדרום", "חיפה"])])["data"]}
+    assert len(set(full.values())) == len(full) == 7 and all(full[k] == v for k, v in part.items())
+    assert set(full) == set(T.DISTRICT_ORDER) and all(full[d] == T.district_color(d) for d in full)
 
 
 def test_ordered_colours_go_from_light_to_dark():

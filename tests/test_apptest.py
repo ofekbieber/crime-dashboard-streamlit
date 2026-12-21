@@ -25,13 +25,14 @@ PAGES = {
                                   (PART, "q1_part", Q1_PARTS[2]), ("selectbox", "q1_year", 2024),
                                   (PART, "q1_part", Q1_PARTS[3]), ("radio", "q1_k", 5), ("multiselect", "q1_search", ["חיפה", "צור הדסה"]),
                                   ("selectbox", "q1_minpop", 20000)],
-    "views/q2_spatial.py": [("radio", "q2_k", 5), ("multiselect", "q2_search", ["חיפה", "אילת"]), ("selectbox", "q2_minpop", 20000)],
+    "views/q2_spatial.py": [("radio", "q2_mode", "אשכולות הרכב הפשיעה"), ("radio", "q2_k", 5), ("multiselect", "q2_search", ["חיפה", "אילת"]),
+                            ("selectbox", "q2_minpop", 20000), ("radio", "q2_mode", "רביעוני שיעור הפשיעה")],
     "views/q3_temporal.py": [("radio", "q3_view", "כל הזוגות יחד"), ("multiselect", "q3_cats", ["violence", "order"])],
     "views/about.py": [],
 }
 # the controls each page (or each part of question 1) shows: only those it uses
 CONTROLS = {"views/q1_socioeconomic.py": {"q1_year"},
-            "views/q2_spatial.py": {"q2_minpop", "q2_search", "q2_k"},
+            "views/q2_spatial.py": {"q2_minpop", "q2_search", "q2_mode"},      # the number of clusters only with the cluster colouring
             "views/q3_temporal.py": {"q3_view", "q3_cats"}}
 Q1_CONTROLS = [{"q1_year"}, {"q1_year", "q1_districts", "q1_minpop", "q1_xvar"}, {"q1_year", "q1_minpop"}, {"q1_k", "q1_minpop", "q1_search"}]
 WIDGETS = ("selectbox", "multiselect", "radio", "number_input", "slider", "text_input", "checkbox", "toggle")
@@ -108,6 +109,13 @@ def test_only_the_controls_that_are_used(page):
     assert {w.key for kind in WIDGETS for w in getattr(at, kind)} == CONTROLS[page]
 
 
+def test_q2_number_of_clusters_shows_only_with_the_cluster_colouring():
+    at = run("views/q2_spatial.py")
+    assert not any(w.key == "q2_k" for w in at.radio)
+    at.radio(key="q2_mode").set_value("אשכולות הרכב הפשיעה").run()
+    assert any(w.key == "q2_k" for w in at.radio)
+
+
 def test_each_part_of_q1_shows_only_its_own_filters():
     """Part א has only the year (the survey cities are all large), part ד no year (it counts 2022-2024)."""
     for at, want in zip(every_part("views/q1_socioeconomic.py"), Q1_CONTROLS):
@@ -154,8 +162,9 @@ def test_no_density_left_in_the_dashboard():
 
 def test_singular_counts_in_q2_legend():
     at = run("views/q2_spatial.py")
+    at.radio(key="q2_mode").set_value("אשכולות הרכב הפשיעה").run()
     at.radio(key="q2_k").set_value(4).run()
-    names = [t.get("name", "") for t in figures(at)["q2_map_cl"]["data"]]
+    names = [t.get("name", "") for t in figures(at)["q2_map"]["data"]]
     assert any("רשות אחת" in n for n in names) and not any("1 רשויות" in n for n in names)
 
 
@@ -214,15 +223,16 @@ def test_the_clusters_and_the_heatmap_moved_from_q2_to_q1():
     q1 = figures(open_part(run("views/q1_socioeconomic.py"), Q1_PARTS[3]))
     q2 = figures(run("views/q2_spatial.py"))
     assert set(q1) == {"q1_pca_c", "q1_pca_s", "q1_heat"}
-    assert set(q2) == {"q2_map_rate", "q2_map_cl"}             # question 2 is the two maps
+    assert set(q2) == {"q2_map"}                               # question 2 is the map
 
 
 def test_the_number_of_clusters_is_one_value_across_the_two_pages():
     at = open_part(run("views/q1_socioeconomic.py"), Q1_PARTS[3])
     at.radio(key="q1_k").set_value(5).run()
     at.switch_page("views/q2_spatial.py").run()
+    at.radio(key="q2_mode").set_value("אשכולות הרכב הפשיעה").run()
     assert at.radio(key="q2_k").value == 5
-    names = [re.sub("[\u2066-\u2069]", "", t.get("name", "")) for t in figures(at)["q2_map_cl"]["data"]]
+    names = [re.sub("[\u2066-\u2069]", "", t.get("name", "")) for t in figures(at)["q2_map"]["data"]]
     assert sum(n.startswith("אשכול פשיעה ") for n in names) == 5
     at.radio(key="q2_k").set_value(2).run()
     at.switch_page("views/q1_socioeconomic.py").run()
@@ -247,13 +257,13 @@ def _selected_in(fig):
     return sorted(plain(c[0]) for t in sel for c in t.get("customdata", []))
 
 
-def test_q2_search_marks_the_same_authorities_on_both_maps_and_clear_empties_them():
+def test_q2_search_marks_the_authorities_in_both_colourings_and_clear_empties_them():
     at = run("views/q2_spatial.py")
     at.multiselect(key="q2_search").set_value(["חיפה", "מטולה"]).run()
-    figs = figures(at)
-    for key in ("q2_map_rate", "q2_map_cl"):
-        assert _selected_in(figs[key]) == ["חיפה", "מטולה"], key
-    assert any("נבחרו 2 רשויות" in c.value and "הן מסומנות בשתי המפות" in c.value for c in at.caption)
+    assert _selected_in(figures(at)["q2_map"]) == ["חיפה", "מטולה"]
+    assert any("נבחרו 2 רשויות" in c.value and "הן מסומנות במפה" in c.value for c in at.caption)
+    at.radio(key="q2_mode").set_value("אשכולות הרכב הפשיעה").run()
+    assert _selected_in(figures(at)["q2_map"]) == ["חיפה", "מטולה"]
     at.button(key="q2_clear").click().run()
     assert at.multiselect(key="q2_search").value == []
     assert all(_selected_in(f) == [] for f in figures(at).values())
@@ -275,7 +285,7 @@ def test_selection_captions_are_singular_for_one_authority_and_say_what_is_not_s
     at = run("views/q2_spatial.py")
     at.multiselect(key="q2_search").set_value(["אריאל"]).run()
     cap = " ".join(c.value for c in at.caption)
-    assert "נבחרה רשות אחת: אריאל. היא מסומנת בשתי המפות." in cap
+    assert "נבחרה רשות אחת: אריאל. היא מסומנת במפה." in cap
     at.selectbox(key="q2_minpop").set_value(50000).run()
     assert "לא מוצגות כרגע, כי מתחת לסף האוכלוסייה: אריאל" in " ".join(c.value for c in at.caption)
     at = open_part(run("views/q1_socioeconomic.py"), Q1_PARTS[3])

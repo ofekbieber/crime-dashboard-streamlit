@@ -1,4 +1,4 @@
-"""Research question 2: where crime is reported, on two maps of the same authorities."""
+"""Research question 2: where crime is reported, on one map coloured either by the crime rate or by composition."""
 import streamlit as st
 
 from crimeviz import data, metrics as Mx, ui
@@ -15,47 +15,51 @@ min_pop = c1.selectbox("גודל אוכלוסייה", [0, 5000, 20000, 50000], k
                        format_func=lambda v: "כל הרשויות" if v == 0 else f"לפחות {v:,} תושבים")
 c2.multiselect("חיפוש רשות", sorted(A["name"]), key="q2_search", placeholder="הקלידו שם רשות")
 
-V = A[(A["population"] >= min_pop) & A["lat"].notna()]
+V = A[(A["population"] >= min_pop) & A["lat"].notna()].copy()
 ui.caption_at(st, f"רשויות בתצוגה: {len(V)} מתוך {len(A)}. שיעור = רשומות עבירה לכל 1,000 תושבים בשנה, ממוצע 2022–2024.")
+KEYS, chosen, clear_selection = ui.linked("q2", ("q2_map",), "q2_search")
 
-# The two maps are linked: an authority clicked on either one, or found by the search, is marked on both.
-KEYS, chosen, clear_selection = ui.linked("q2", ("q2_map_rate", "q2_map_cl"), "q2_search")
-if chosen:
-    s1, s2 = st.columns([5, 1])
-    ui.selection_line(s1, chosen, "בשתי המפות",
-                      [("לא מוצגות כרגע, כי מתחת לסף האוכלוסייה", [n for n in chosen if n not in set(V["name"])])])
-    s2.button("ניקוי הבחירה", on_click=clear_selection, key="q2_clear")
-else:
-    ui.caption_at(st, "לחיצה על רשות באחת המפות, או חיפוש, מסמנת אותה בשתיהן.")
 
-# Side by side on a wide screen, one under the other on a phone; each map tall and framed on the country.
-col_rate, col_cl = st.columns(2, gap="large")
+def add_clicked():
+    """An authority clicked on the map goes into the search box. A map that is drawn again (a new colouring, a
+    filter, the mark itself) forgets its clicks; the search box keeps them, and each can be removed there."""
+    st.session_state["q2_search"] = sorted(set(st.session_state.get("q2_search") or []) | ui.selected_names(KEYS["q2_map"]))
 
-# ---------------------------------------------------------------- the crime rate
-with col_rate:
-    ui.section("איפה השיעורים גבוהים?")
-    Mq = V.copy()
-    Mq["q"] = Mx.quartiles(Mq["rate"])
-    top_q = Mq[Mq["q"] == 3]
-    top = Mq.loc[Mq["rate"].idxmax()]
-    ui.finding(f"ברביעון העליון השיעור {top_q['rate'].min():.1f}–{top_q['rate'].max():.1f} רשומות לכל 1,000 תושבים בשנה; "
-               f"הגבוה ביותר: <b>{top['name']}</b> ({top['rate']:.1f}).")
-    ui.chart(C.map_figure(Mq, "quartile", highlight=chosen, basemap=data.basemap()), key=KEYS["q2_map_rate"], select=True)
-    ui.unit("צבע = רביעון של שיעור הפשיעה בין הרשויות שבתצוגה: מהבהיר (1, הנמוך) לכהה (4, הגבוה); גודל העיגול = אוכלוסייה.")
 
-# ---------------------------------------------------------------- the composition clusters
-with col_cl:
-    ui.section("איפה רשויות עם הרכב עבירות דומה?")
-    K = ui.cluster_k(st, "q2_k")
-    info = CL["crime"]["by_k"][str(K)]
-    labels = {k: int(v) for k, v in info["labels"].items()}
-    outl = sorted(set(info["tiny"]) | set(info["far"]), key=lambda k: -info["robust_z"][k])
-    total = {c: sum(1 for v in labels.values() if v == c) for c in range(1, K + 1)}
-    cl_names = {c: f"אשכול פשיעה {c} ({ui.count(total[c], 'רשות אחת', 'רשויות')})" for c in total}
-    Mc = V.assign(cluster=V["key"].map(labels))
-    ui.finding(f"עם {K} אשכולות: גודלי האשכולות {', '.join(map(str, sorted(info['sizes'], reverse=True)))}; "
-               f"ההפרדה ביניהם <b>{Mx.separation_words(info['silhouette'])}</b> (מקדם צללית {info['silhouette']:.2f}).")
-    ui.chart(C.map_figure(Mc, "cluster", highlight=chosen, labels=cl_names, basemap=data.basemap()), key=KEYS["q2_map_cl"], select=True)
-    ui.unit("צבע = אשכול של רשויות עם הרכב עבירות דומה; גודל העיגול = אוכלוסייה. מה מאפיין כל אשכול, ואיך הוא קשור למצב "
-            "החברתי־כלכלי: בשאלה 1, חלק ד."
-            + (f" רשויות חריגות (הרכב שונה מאוד משאר האשכול): {', '.join(NAMES[k] for k in outl)}." if outl else ""))
+# The text and the controls of the map on one side, the map (tall, framed on the country) on the other; on a phone the
+# map comes under the text.
+col_text, col_map = st.columns([2, 3], gap="large")
+with col_text:
+    mode = st.radio("צביעת המפה", ["רביעוני שיעור הפשיעה", "אשכולות הרכב הפשיעה"], horizontal=True, key="q2_mode")
+    if mode.startswith("רביעוני"):
+        ui.section("איפה השיעורים גבוהים?")
+        V["q"] = Mx.quartiles(V["rate"])
+        top_q = V[V["q"] == 3]
+        top = V.loc[V["rate"].idxmax()]
+        ui.finding(f"ברביעון העליון השיעור {top_q['rate'].min():.1f}–{top_q['rate'].max():.1f} רשומות לכל 1,000 תושבים בשנה; "
+                   f"הגבוה ביותר: <b>{top['name']}</b> ({top['rate']:.1f}).")
+        fig = C.map_figure(V, "quartile", highlight=chosen, basemap=data.basemap())
+        ui.unit("צבע = רביעון של שיעור הפשיעה בין הרשויות שבתצוגה: מהבהיר (1, הנמוך) לכהה (4, הגבוה); גודל העיגול = אוכלוסייה.")
+    else:
+        ui.section("איפה רשויות עם הרכב עבירות דומה?")
+        K = ui.cluster_k(st, "q2_k")          # only with the cluster colouring, the only place it changes anything
+        info = CL["crime"]["by_k"][str(K)]
+        labels = {k: int(v) for k, v in info["labels"].items()}
+        outl = sorted(set(info["tiny"]) | set(info["far"]), key=lambda k: -info["robust_z"][k])
+        total = {c: sum(1 for v in labels.values() if v == c) for c in range(1, K + 1)}
+        cl_names = {c: f"אשכול פשיעה {c} ({ui.count(total[c], 'רשות אחת', 'רשויות')})" for c in total}
+        V["cluster"] = V["key"].map(labels)
+        ui.finding(f"עם {K} אשכולות: גודלי האשכולות {', '.join(map(str, sorted(info['sizes'], reverse=True)))}; "
+                   f"ההפרדה ביניהם <b>{Mx.separation_words(info['silhouette'])}</b> (מקדם צללית {info['silhouette']:.2f}).")
+        fig = C.map_figure(V, "cluster", highlight=chosen, labels=cl_names, basemap=data.basemap())
+        ui.unit("צבע = אשכול של רשויות עם הרכב עבירות דומה; גודל העיגול = אוכלוסייה. מה מאפיין כל אשכול, ואיך הוא קשור למצב "
+                "החברתי־כלכלי: בשאלה 1, חלק ד."
+                + (f" רשויות חריגות (הרכב שונה מאוד משאר האשכול): {', '.join(NAMES[k] for k in outl)}." if outl else ""))
+    if chosen:
+        ui.selection_line(st, chosen, "במפה",
+                          [("לא מוצגות כרגע, כי מתחת לסף האוכלוסייה", [n for n in chosen if n not in set(V["name"])])])
+        st.button("ניקוי הבחירה", on_click=clear_selection, key="q2_clear")
+    else:
+        ui.caption_at(st, "לחיצה על רשות במפה מוסיפה אותה לחיפוש ומסמנת אותה. הסימון נשאר גם כשמחליפים את צביעת המפה.")
+with col_map:
+    ui.chart(fig, key=KEYS["q2_map"], select=True, on_select=add_clicked)
