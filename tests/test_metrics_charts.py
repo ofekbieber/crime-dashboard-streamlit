@@ -124,8 +124,8 @@ def test_district_boxes_share_one_colour_and_the_axis_names_them():
     assert med == sorted(med, reverse=True)
 
 
-def test_ordered_colours_are_one_hue_from_light_to_dark():
-    """Quartiles, survey levels, years and the heatmap: the colour shows the order (lightness falls step by step)."""
+def test_ordered_colours_go_from_light_to_dark():
+    """Quartiles, survey levels, years and the heatmap: the colour shows the order (each step darker)."""
     def lum(h):
         h = h.lstrip("#")
         c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
@@ -240,18 +240,30 @@ def test_equal_groups_and_their_weighted_rates():
     assert [Mx.n_groups(n) for n in (255, 25, 24, 16, 9, 8)] == [5, 5, 4, 4, 3, 2]
 
 
-def test_spearman_and_density_chart():
+def test_spearman_matches_scipy_on_the_rows_that_have_both():
     from scipy.stats import spearmanr
-    M = q2.copy()
-    M["rate"] = Mx.q2_rate(M)
-    rho, p, n = Mx.spearman(M["density"], M["rate"])
-    D = M.dropna(subset=["density"])
-    assert n == len(D) == 233 and rho == pytest.approx(spearmanr(D["density"], D["rate"]).statistic)
-    med = Mx.binned_medians(D["density"], D["rate"])
-    assert len(med) == 10 and sum(m[2] for m in med) == 233 and [m[0] for m in med] == sorted(m[0] for m in med)
-    fig = C2.density_scatter(D, med, highlight={"חיפה"})
-    pts = fig["data"][0]
-    assert len(pts["x"]) == 233 and fig["layout"]["xaxis"]["type"] == "log"
-    assert fig["data"][1]["mode"] == "lines"                                   # the median line cannot be selected
-    sel = [t for t in fig["data"] if t.get("name") == "רשויות שנבחרו"]
-    assert sel and sel[0]["customdata"] == [["חיפה"]]
+    d = q1[q1["year"] == 2024]
+    rho, p, n = Mx.spearman(d["wage"], d["rate"])
+    assert n == len(d) == 257 and rho == pytest.approx(spearmanr(d["wage"], d["rate"]).statistic)
+    assert round(rho, 2) == -0.30 and Mx.correlation_words(rho) == "קשר חלש"
+    x = d["wage"].copy()
+    x.iloc[:7] = float("nan")
+    assert Mx.spearman(x, d["rate"])[2] == 250
+
+
+def test_quartile_colours_stay_apart_on_the_map():
+    """Ordered (each quartile darker) and far enough apart that any two read as different on the map: OKLab distance
+    x100 at least 15 for every pair (the validator's floor for full colour vision; the single red ramp was 12)."""
+    import itertools
+    def oklab(h):
+        c = [int(h.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        r, g, b = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        l, m, s = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+                   0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+        l, m, s = l ** (1 / 3), m ** (1 / 3), s ** (1 / 3)
+        return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+    L = [oklab(c)[0] for c in T.QUARTILE]
+    assert L == sorted(L, reverse=True)
+    dist = [100 * sum((a - b) ** 2 for a, b in zip(oklab(x), oklab(y))) ** 0.5 for x, y in itertools.combinations(T.QUARTILE, 2)]
+    assert min(dist) >= 15

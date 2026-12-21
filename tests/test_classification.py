@@ -49,8 +49,12 @@ def _plain(x):
 
 
 def _charts(page):
-    from test_apptest import figures, run
-    return {k: _plain(f) for k, f in figures(run(page)).items()}
+    """Every chart of a page, from all its parts (only the open part of question 1 runs)."""
+    from test_apptest import every_part, figures
+    out = {}
+    for at in every_part(page):
+        out.update({k: _plain(f) for k, f in figures(at).items()})
+    return out
 
 
 def _category_traces(fig):

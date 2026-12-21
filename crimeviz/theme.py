@@ -2,7 +2,7 @@
 type scale and one chart frame. Every colour does one job: identity (a hue per category, cluster or group, checked
 for colour-blind separation), order (one hue from light to dark: quartiles, survey levels, years) or magnitude (one
 hue from near-white to dark: the heatmap). Checked with the dataviz palette validator (21.12.2026): the categorical
-sets pass on all pairs (scatter and map), the ramps pass the ordinal checks (one hue, monotone, light end >= 2:1)."""
+sets pass on all pairs (scatter and map), the ramps pass the ordinal checks (monotone, light end >= 2:1)."""
 FONT = "'IBM Plex Sans Hebrew', 'Heebo', 'Segoe UI', Arial, sans-serif"
 FONT_DISPLAY = "'Frank Ruhl Libre', 'David Libre', 'Times New Roman', serif"
 
@@ -14,7 +14,7 @@ EVENT = "#5b45c6"
 
 CATEGORY = {"security": "#2a78d6", "property": "#eb6834", "violence": "#1baf7a", "life": "#eda100",
             "order": "#e87ba4", "enforce": "#008300", "fraud": "#6250d6", "other": "#8b95a3"}
-# order: one hue, light to dark, so the colour itself says which comes first
+# order: light to dark, so the colour itself says which comes first (one hue, except the map quartiles below)
 YEAR = ["#3abdbd", "#09a0a0", "#0a8282", "#026565", "#034a4a"]   # Q3 years, teal (red and blue are above / below there)
 LEVEL = ["#92a6c1", "#60738c", "#32445a"]              # survey level low, middle, high: slate, apart from the category hues
 DIV_NEG, DIV_MID, DIV_POS = "#2b6cb0", "#eef0f2", "#c53030"   # Q3 similarity: blue = weak, red = strong
@@ -22,7 +22,9 @@ DIV_NEG, DIV_MID, DIV_POS = "#2b6cb0", "#eef0f2", "#c53030"   # Q3 similarity: b
 CLUSTER = ["#2a78d6", "#d95926", "#199e70", "#8e3b8f", "#f2a600", "#ee7fac"]
 # the socio-economic groups take the same six from the fourth, so up to K=3 no group shares a hue with a crime cluster
 SOCIO_GROUP = CLUSTER[3:] + CLUSTER[:3]
-QUARTILE = ["#ff7e7d", "#d55759", "#ac3037", "#800119"]   # quartiles of the crime rate, low to high: one red, light to dark
+# quartiles of the crime rate, low to high: amber, red, wine, deep purple. Each step darker than the one before (the
+# order), and the hue moves too, so any two quartiles stay apart on the map (all pairs: normal vision 17, colour-blind 10)
+QUARTILE = ["#da950b", "#ce4d2d", "#9a1a5d", "#53016c"]
 HEAT = ["#eff6fe", "#c5d6ec", "#a3b3c8", "#7b8b9f", "#536274", "#2e3c4d"]   # heatmap, 0-100%: slate, near-white (0) to dark
 SINGLE = "#2a78d6"   # one series (the boxes by district: the axis already names each district)
 DISTRICT_ORDER = ["ירושלים", "הצפון", "חיפה", "המרכז", "תל אביב", "הדרום", "אזור יהודה והשומרון"]

@@ -133,6 +133,17 @@ def selection_line(where, names, where_marked, missing=()):
     caption_at(where, text)
 
 
+def keep(*keys):
+    """Keep the value of controls that only some parts of a page show: when a part without them is open their state
+    is dropped, so the value is saved here and given back when they show again. Call before creating the controls."""
+    for key in keys:
+        store = "_kept_" + key
+        if key in st.session_state:
+            st.session_state[store] = st.session_state[key]
+        elif store in st.session_state:
+            st.session_state[key] = st.session_state[store]
+
+
 def cluster_k(where, key):
     """The number of crime clusters. One value for the whole dashboard (part ד of question 1 and the map of
     question 2): each page has its own radio, which starts from the last value chosen on either page."""
@@ -168,6 +179,7 @@ def count(n, one, many):
 
 
 def filter_bar(n):
-    """The filter row at the top of a page: same place and look in every research question."""
+    """A filter row with the filters that one page, or one part of it, uses (n: how many, or their widths); the same
+    look everywhere."""
     box = st.container(border=True)
     return box.columns(n)

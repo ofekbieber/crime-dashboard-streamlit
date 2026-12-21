@@ -164,15 +164,6 @@ def q2_rate(df, cat=None):
     return df[col] / (df["population"] * YEARS_Q2) * 1000
 
 
-def binned_medians(x, y, n=10):
-    """The median of y in n equal groups of x (by rank): a line that follows the middle of a scatter without
-    fitting any shape to it. Returns [(median x, median y, authorities)] from the lowest x group up."""
-    d = pd.DataFrame({"x": x, "y": y}).dropna()
-    labels, _ = equal_groups(d["x"].reset_index(drop=True), n)
-    d = d.reset_index(drop=True).assign(g=labels)
-    return [(float(g["x"].median()), float(g["y"].median()), int(len(g))) for _, g in d.groupby("g")]
-
-
 def quartiles(rates):
     """Quartile (0-3) of each rate among the authorities given (pd.qcut)."""
     return pd.qcut(rates, 4, labels=False)
@@ -185,7 +176,7 @@ def cluster_shares(df, cats):
 
 def cluster_profiles(df, labels, cats, cat_labels, k_info):
     """One row per cluster: authorities, members when it is tiny, defining traits (characters whose mean share is
-    furthest above the mean of all authorities), mean rate and density. Outliers ('tiny' or 'far') are listed."""
+    furthest above the mean of all authorities) and mean rate. Outliers ('tiny' or 'far') are listed."""
     d = df[df["key"].isin(labels)].copy()
     d["cluster"] = d["key"].map(labels)
     sh = cluster_shares(d, cats)
@@ -204,7 +195,6 @@ def cluster_profiles(df, labels, cats, cat_labels, k_info):
                      "low": " · ".join(f"{cat_labels[t[0]]} {t[1]:.0f}% (פי {t[2]:.1f})" for t in low[:2]),
                      "mean_shares": {cat: float(m["n_" + cat]) for cat in cats},
                      "rate": float(q2_rate(g).mean()), "weighted_rate": weighted_rate(g, "total", years=YEARS_Q2),
-                     "density": float(g["density"].dropna().mean()) if g["density"].notna().any() else None,
                      "tiny": len(g) < 3})
     return pd.DataFrame(rows), {"overall": {cat: float(overall["n_" + cat]) for cat in cats}}
 

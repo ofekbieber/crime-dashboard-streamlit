@@ -20,32 +20,40 @@ SOCIO_LAB = {"ses": "אשכול חברתי־כלכלי", "wage": "שכר ממו�
 LETTERS = "אבגדהו"
 
 df_all = data.q1()
+YEARS = sorted(df_all["year"].unique(), reverse=True)
+DISTRICTS = sorted(df_all["district"].unique())
+POPS = [0, 5000, 20000, 50000]
+pop_words = lambda v: "כל הרשויות" if v == 0 else f"לפחות {v:,} תושבים"
 ui.header("שאלה 1 · חברה וכלכלה", "פשיעה ומאפיינים חברתיים־כלכליים",
           "האם המצב החברתי־כלכלי של רשות קשור לשיעור הפשיעה המדווחת ולהרכבה, ומה הקשר לתחושת הביטחון של התושבים?")
 
-c1, c2, c3 = ui.filter_bar(3)
-year = c1.selectbox("שנה", sorted(df_all["year"].unique(), reverse=True), key="q1_year")
-districts = sorted(df_all["district"].unique())
-sel_d = c2.multiselect("מחוז", districts, key="q1_districts", placeholder="כל המחוזות") or districts
-min_pop = c3.selectbox("גודל אוכלוסייה", [0, 5000, 20000, 50000], key="q1_minpop",
-                       format_func=lambda v: "כל הרשויות" if v == 0 else f"לפחות {v:,} תושבים")
-
-Y = df_all[df_all["year"] == year]
-F = Y[Y["district"].isin(sel_d) & (Y["population"] >= min_pop)]
-ui.caption_at(st, f"רשויות בתצוגה: {len(F)} מתוך {len(Y)} ב-{year}.")
-if len(F) < 3:
-    ui.warning("נשארו פחות משלוש רשויות. הרחיבו את המסננים.")
-    st.stop()
-
+# Each part has its own filter row with only the filters it uses (part א: the year; part ד: no year, as it counts
+# 2022-2024). The tabs keep state, so only the open part runs; a value chosen in one part stays in the others.
+ui.keep("q1_year", "q1_districts", "q1_minpop")
 tab_a, tab_b, tab_c, tab_d = st.tabs(["א · תחושת ביטחון ופשיעה", "ב · מצב כלכלי ופשיעה", "ג · פיזור לפי מחוז",
-                                      "ד · הרכב העבירות והמצב החברתי־כלכלי"])
+                                      "ד · הרכב העבירות והמצב החברתי־כלכלי"], key="q1_part", on_change="rerun")
+
+
+def year_rows(year, districts=None, min_pop=0):
+    """The authorities of a year after the filters, with the line that says how many are shown."""
+    Y = df_all[df_all["year"] == year]
+    F = Y[Y["district"].isin(districts or DISTRICTS) & (Y["population"] >= min_pop)]
+    ui.caption_at(st, f"רשויות בתצוגה: {len(F)} מתוך {len(Y)} ב-{year}.")
+    if len(F) < 3:
+        ui.warning("נשארו פחות משלוש רשויות. הרחיבו את המסננים.")
+    return F
+
 
 # ---------------------------------------------------------------- A: sense of safety
-with tab_a:
+def part_a():
     ui.section("האם בערים שבהן התושבים מרגישים פחות בטוחים יש יותר פשיעה מדווחת?")
-    S = F.dropna(subset=[SURVEY_VAR])
+    c1, _ = ui.filter_bar([1, 3])
+    year = c1.selectbox("שנה", YEARS, key="q1_year")
+    S = df_all[(df_all["year"] == year)].dropna(subset=[SURVEY_VAR])
+    ui.caption_at(st, f"הסקר החברתי של הלמ״ס: {len(S)} ערים ב-{year}, הקטנה שבהן עם {int(S['population'].min()):,} תושבים, "
+                      "ולכן אין כאן סינון לפי מחוז או גודל.")
     if len(S) < 6:
-        ui.info(f"לסקר החברתי יש נתונים ל-{ui.count(len(S), 'עיר אחת', 'ערים')} בלבד בסינון הנוכחי. כדי לחלק לשלוש רמות צריך לפחות 6.")
+        ui.info(f"לסקר החברתי יש נתונים ל-{ui.count(len(S), 'עיר אחת', 'ערים')} בלבד. כדי לחלק לשלוש רמות צריך לפחות 6.")
     else:
         levels = Mx.level_rates(S, SURVEY_VAR, CATS)
         ui.finding(f"ברמה הנמוכה של תחושת הביטחון השיעור המשוקלל הוא <b>{levels[0]['rate_total']:.1f}</b> רשומות לכל 1,000 תושבים, "
@@ -56,8 +64,15 @@ with tab_a:
                 "רוחב הרצועה = רשומות עבירה לכל 1,000 תושבים של כל הערים בתרשים יחד, ולכן רמה עם ערים גדולות רחבה גם כשהשיעור שלה נמוך.")
 
 # ---------------------------------------------------------------- B: economy
-with tab_b:
+def part_b():
     ui.section("האם רשויות במצב כלכלי שונה נבדלות בשיעור הפשיעה ובהרכבה?")
+    c1, c2, c3 = ui.filter_bar(3)
+    year = c1.selectbox("שנה", YEARS, key="q1_year")
+    sel_d = c2.multiselect("מחוז", DISTRICTS, key="q1_districts", placeholder="כל המחוזות")
+    min_pop = c3.selectbox("גודל אוכלוסייה", POPS, key="q1_minpop", format_func=pop_words)
+    F = year_rows(year, sel_d, min_pop)
+    if len(F) < 3:
+        return
     var = st.radio("המשתנה בציר האופקי", list(XVARS), format_func=lambda v: XVARS[v]["name"], horizontal=True, key="q1_xvar")
     X = XVARS[var]
     ref = data.q1_meta()["refyears"][str(year)][var]
@@ -93,8 +108,14 @@ with tab_b:
             + ("" if var == "ses" else f" הקבוצות: הרשויות שבסינון, מסודרות לפי {X['subject']} ומחולקות ל-{len(comp)} קבוצות כמעט שוות בגודלן."))
 
 # ---------------------------------------------------------------- C: districts
-with tab_c:
+def part_c():
     ui.section("איך מתפזר שיעור הפשיעה בתוך כל מחוז?")
+    c1, c2 = ui.filter_bar(2)
+    year = c1.selectbox("שנה", YEARS, key="q1_year")
+    min_pop = c2.selectbox("גודל אוכלוסייה", POPS, key="q1_minpop", format_func=pop_words)
+    F = year_rows(year, None, min_pop)
+    if len(F) < 3:
+        return
     stats = {d: Mx.box_stats(g["rate"]) for d, g in F.groupby("district")}
     top_d, top = max(stats.items(), key=lambda kv: kv[1]["median"])
     ui.finding(f"החציון הגבוה ביותר: <b>מחוז {top_d}</b>, {top['median']:.1f} רשומות לכל 1,000 תושבים ({ui.count(top['n'], 'רשות אחת', 'רשויות')}).")
@@ -102,18 +123,19 @@ with tab_c:
     ui.unit("נקודה = רשות. הקו בקופסה = חציון; הקופסה = מהרביעון התחתון עד העליון.")
 
 # ---------------------------------------------------------------- D: composition clusters and socio-economic groups
-with tab_d:
+def part_d():
     A, CL = data.q2(), data.q2_clusters()
     NAMES = dict(zip(A["key"], A["name"]))
     ui.section("האם רשויות עם הרכב עבירות דומה דומות גם במצב החברתי־כלכלי?")
-    ui.note("החלק הזה מחושב על רשומות 2022–2024 יחד, כמו המפה בשאלה 2, ולכן בחירת השנה למעלה לא חלה עליו. "
-            "המחוז וגודל האוכלוסייה קובעים אילו רשויות מוצגות בגרפים; האשכולות ומפת החום מחושבים על כל הרשויות.")
-    d1, d2 = st.columns([2, 3])
-    K = ui.cluster_k(d1, "q1_k")
-    d2.multiselect("חיפוש רשות", sorted(A["name"]), key="q1_search", placeholder="הקלידו שם רשות")
+    c1, c2, c3 = ui.filter_bar([3, 2, 3])
+    K = ui.cluster_k(c1, "q1_k")
+    min_pop = c2.selectbox("גודל אוכלוסייה", POPS, key="q1_minpop", format_func=pop_words)
+    c3.multiselect("חיפוש רשות", sorted(A["name"]), key="q1_search", placeholder="הקלידו שם רשות")
+    AV = A[A["population"] >= min_pop]
+    ui.caption_at(st, f"רשויות בתצוגה: {len(AV)} מתוך {len(A)}. החלק הזה מחושב על רשומות 2022–2024 יחד, כמו המפות בשאלה 2. "
+                  "גודל האוכלוסייה קובע אילו רשויות מוצגות בגרפים; האשכולות ומפת החום מחושבים על כל הרשויות.")
     KEYS, chosen, clear_selection = ui.linked("q1", ("q1_pca_c", "q1_pca_s"), "q1_search")
     chosen_keys = {k for k, n in NAMES.items() if n in chosen}
-    AV = A[A["district"].isin(sel_d) & (A["population"] >= min_pop)]
 
     info = CL["crime"]["by_k"][str(K)]
     labels = {k: int(v) for k, v in info["labels"].items()}
@@ -129,9 +151,9 @@ with tab_d:
     ui.md_at(st, "#### מה מאפיין כל אשכול פשיעה")
     prof, _ = Mx.cluster_profiles(A, labels, CATS, LAB, info)
     tbl = pd.DataFrame({"אשכול": prof["cluster"].map(lambda c: f"אשכול פשיעה {c}"), "רשויות": prof["n"], "מאפיין בולט": prof["traits"],
-                        "נמוך במיוחד": prof["low"], "שיעור משוקלל": prof["weighted_rate"], "צפיפות ממוצעת": prof["density"],
+                        "נמוך במיוחד": prof["low"], "שיעור משוקלל": prof["weighted_rate"],
                         "חברי אשכול קטן": prof["members"].map(", ".join)})
-    ui.table(tbl, key="q1_prof", decimals={"שיעור משוקלל": 1, "צפיפות ממוצעת": 0})
+    ui.table(tbl, key="q1_prof", decimals={"שיעור משוקלל": 1})
     ui.unit(f"אשכול פשיעה = קבוצה של רשויות שהחלק של כל קטגוריית עבירה מהרשומות שלהן דומה. {K} אשכולות; "
             f"ההפרדה ביניהם {Mx.separation_words(info['silhouette'])} (מקדם צללית {info['silhouette']:.2f}). "
             "\"פי\" = החלק באשכול ביחס לממוצע כל הרשויות. שיעור משוקלל = רשומות לכל 1,000 תושבים בשנה.")
@@ -142,7 +164,7 @@ with tab_d:
         view = set(AV["key"])
         ui.selection_line(s1, {NAMES[k] for k in chosen_keys}, "בשני הגרפים",
                           [("חסרים נתוני למ״ס, ולכן לא בגרף החברתי־כלכלי", [NAMES[k] for k in chosen_keys if k in view and k not in CL["socio"]["pca"]]),
-                           ("לא מוצגות כרגע, כי מחוץ לסינון המחוז או האוכלוסייה", [NAMES[k] for k in chosen_keys if k not in view])])
+                           ("לא מוצגות כרגע, כי מתחת לסף האוכלוסייה", [NAMES[k] for k in chosen_keys if k not in view])])
         s2.button("ניקוי הבחירה", on_click=clear_selection, key="q1_clear")
     else:
         ui.caption_at(st, "גרירת מלבן באחד הגרפים, או חיפוש רשות, מסמנת את הרשויות בשניהם.")
@@ -180,3 +202,9 @@ with tab_d:
             ([f"בחלק מהמשבצות הספירה הצפויה קטנה מ-5 (הקטנה: {min_exp}), ולכן ערך p הוא קירוב בלבד."] if ct["min_expected"] < 5 else [])
     if notes:
         ui.note(" ".join(notes))
+
+
+for tab, part in ((tab_a, part_a), (tab_b, part_b), (tab_c, part_c), (tab_d, part_d)):
+    if tab.open:
+        with tab:
+            part()

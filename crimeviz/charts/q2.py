@@ -53,10 +53,9 @@ def map_figure(df, color_by, highlight=(), labels=None, basemap=None):
     def hover(g):
         group = (lambda r: (labels or {}).get(int(r["cluster"]), f"אשכול פשיעה {int(r['cluster'])}") if r.get("cluster") == r.get("cluster") else "") \
             if color_by == "cluster" else (lambda r: QUARTILE_NAMES[int(r["q"])])
-        density = lambda r: "צפיפות: אין נתון" if r["density"] != r["density"] else f"{r['density']:,.0f} תושבים לקמ״ר"
-        return ([[r["name"], group(r), r["rate"], f"{int(r['population']):,}", density(r)] for _, r in g.iterrows()],
+        return ([[r["name"], group(r), r["rate"], f"{int(r['population']):,}"] for _, r in g.iterrows()],
                 "<b>%{customdata[0]}</b> · %{customdata[1]}<br>שיעור: %{customdata[2]:.1f} רשומות לכל 1,000 תושבים בשנה"
-                "<br>%{customdata[3]} תושבים · %{customdata[4]}<extra></extra>")
+                "<br>%{customdata[3]} תושבים<extra></extra>")
     # halo under the authorities found by the search (scattermap has no marker outline)
     hl = df[df["name"].isin(highlight)]
     if len(hl):
@@ -76,7 +75,7 @@ def map_figure(df, color_by, highlight=(), labels=None, basemap=None):
             traces.append({"type": "scattermap", "lat": g["lat"].tolist(), "lon": g["lon"].tolist(), "mode": "markers",
                            "name": (labels or {}).get(int(c), f"אשכול פשיעה {int(c)}"),
                            "marker": {"size": size(g["population"]), "color": T.cluster_color(c), "opacity": 0.88}, "customdata": cd, "hovertemplate": ht})
-    # framed on Israel, from Metula to Eilat, in a tall chart beside the density chart; the legend over the sea
+    # framed on Israel, from Metula to Eilat, tall and narrow (two maps side by side); the legend over the sea
     lay = T.base_layout(MAP_HEIGHT, margin={"l": 0, "r": 0, "t": 8, "b": 0},
                         map={"style": MAP_STYLE, "layers": map_layers(basemap), "center": {"lat": 31.42, "lon": 34.95}, "zoom": 6.7},
                         legend={"orientation": "v", "yanchor": "top", "y": 0.99, "xanchor": "left", "x": 0.01, "bgcolor": "rgba(255,255,255,0.85)",
@@ -136,44 +135,3 @@ def crosstab_heatmap(ct, group_name):
                         yaxis=T.axis("אשכול הרכב העבירות", autorange="reversed", gridcolor="rgba(0,0,0,0)"))
     return {"data": [trace], "layout": lay}
 
-
-def density_scatter(df, medians, highlight=(), n_labels=3):
-    """Population density (x, log scale: from a few residents per km² to tens of thousands) against the crime rate
-    (y), one point per authority that has a density; a line through the median rate of each tenth of the density
-    (metrics.binned_medians). The authorities with the highest rates are named. highlight: names selected (map,
-    this chart or the search): they get a dark ring and the others fade."""
-    hl = set(highlight)
-    d = df.dropna(subset=["density"])
-    cd = [[r["name"], f"{r['density']:,.0f}", f"{int(r['population']):,}"] for _, r in d.iterrows()]
-    traces = [{"type": "scatter", "mode": "markers", "x": d["density"].tolist(), "y": d["rate"].tolist(), "name": "רשות",
-               "customdata": cd, "showlegend": False,
-               "marker": {"size": 8, "color": T.SINGLE, "opacity": [0.75 if not hl or n in hl else 0.15 for n in d["name"]],
-                          "line": {"color": T.SURFACE, "width": 1}},
-               "hovertemplate": "<b>%{customdata[0]}</b><br>שיעור: %{y:.1f} רשומות לכל 1,000 תושבים בשנה"
-                                "<br>%{customdata[1]} תושבים לקמ״ר · %{customdata[2]} תושבים<extra></extra>"},
-              {"type": "scatter", "mode": "lines", "x": [m[0] for m in medians], "y": [m[1] for m in medians],   # lines only: not selectable
-               "name": "חציון השיעור בכל עשירון צפיפות", "line": {"color": T.INK, "width": 2},
-               "customdata": [[f"{m[0]:,.0f}", m[2]] for m in medians],
-               "hovertemplate": "<b>עשירון צפיפות סביב %{customdata[0]} תושבים לקמ״ר</b><br>חציון השיעור: %{y:.1f}"
-                                "<br>%{customdata[1]} רשויות<extra></extra>"}]
-    top = d.nlargest(n_labels, "rate")
-    top = top[~top["name"].isin(hl)]
-    if len(top):
-        # under the point: these are the highest rates, so there is room below; centred, because a Hebrew name set
-        # beside a point grows away from it in the wrong direction near the axis
-        traces.append({"type": "scatter", "mode": "text", "x": top["density"].tolist(), "y": top["rate"].tolist(), "text": top["name"].tolist(),
-                       "textposition": "bottom center", "textfont": {"size": 11, "color": T.INK2}, "hoverinfo": "skip", "showlegend": False})
-    sel = d[d["name"].isin(hl)]
-    if len(sel):
-        traces.append({"type": "scatter", "mode": "markers+text" if len(sel) <= 12 else "markers", "x": sel["density"].tolist(),
-                       "y": sel["rate"].tolist(), "name": "רשויות שנבחרו", "text": sel["name"].tolist(),
-                       "customdata": [[n] for n in sel["name"]], "textposition": "top center", "textfont": {"size": 11, "color": T.INK},
-                       "marker": {"size": 15, "symbol": "diamond-open", "color": "#1d3557", "line": {"width": 2.5}}, "hoverinfo": "skip"})
-    # both axes logarithmic: density spans four orders of magnitude, and a few rates (tourism) are several times the rest
-    xt = [v for v in (1, 10, 100, 1000, 10000, 100000) if v <= d["density"].max() * 3]
-    yt = [v for v in (2, 5, 10, 20, 50, 100, 200, 500) if d["rate"].min() / 2 <= v <= d["rate"].max() * 2]
-    lay = T.base_layout(MAP_HEIGHT - 120, xaxis=T.axis("צפיפות: תושבים לקמ״ר (סולם לוגריתמי)", type="log", tickvals=xt, ticktext=[f"{v:,}" for v in xt]),
-                        yaxis=T.axis("רשומות עבירה לכל 1,000 תושבים בשנה (סולם לוגריתמי)", type="log", tickvals=yt, ticktext=[str(v) for v in yt]),
-                        legend={"orientation": "h", "yanchor": "bottom", "y": 1.01, "xanchor": "right", "x": 1, "font": {"size": 12}})
-    lay["dragmode"] = "select"          # dragging a rectangle selects authorities (linked to the map)
-    return {"data": traces, "layout": lay}
