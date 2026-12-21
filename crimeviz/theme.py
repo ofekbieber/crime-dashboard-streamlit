@@ -26,8 +26,11 @@ SOCIO_GROUP = CLUSTER[3:] + CLUSTER[:3]
 # order), and the hue moves too, so any two quartiles stay apart on the map (all pairs: normal vision 17, colour-blind 10)
 QUARTILE = ["#da950b", "#ce4d2d", "#9a1a5d", "#53016c"]
 HEAT = ["#eff6fe", "#c5d6ec", "#a3b3c8", "#7b8b9f", "#536274", "#2e3c4d"]   # heatmap, 0-100%: slate, near-white (0) to dark
-SINGLE = "#2a78d6"   # one series (the boxes by district: the axis already names each district)
 DISTRICT_ORDER = ["ירושלים", "הצפון", "חיפה", "המרכז", "תל אביב", "הדרום", "אזור יהודה והשומרון"]
+# a fixed colour per district, in DISTRICT_ORDER. The boxes are ordered by median, so any two districts can stand side
+# by side: the seven were chosen so every pair stays apart for full colour vision (OKLab distance x100 >= 15); for
+# colour-blind readers the closest pair is 7, which is why the axis also names every box
+DISTRICT = ["#2a78d6", "#9c6b30", "#1baf7a", "#b8336a", "#eda100", "#1f4e8c", "#ee7fac"]
 MAP_SEA, MAP_LAND, MAP_NEIGHBOUR, MAP_BORDER = "#dbe8f2", "#efe8d8", "#f6f4ef", "#9aa4b1"
 
 
@@ -36,6 +39,11 @@ def year_color(year, years):
     ys = sorted(years)
     i = ys.index(year)
     return YEAR[round(i * (len(YEAR) - 1) / (len(ys) - 1)) if len(ys) > 1 else len(YEAR) - 1]
+
+
+def district_color(name):
+    """The district's own colour, whatever the filter or the order of the boxes (colour follows the entity)."""
+    return DISTRICT[DISTRICT_ORDER.index(name)] if name in DISTRICT_ORDER else MUTED
 
 
 def cluster_color(k):

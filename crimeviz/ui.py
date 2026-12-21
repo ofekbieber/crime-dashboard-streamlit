@@ -84,14 +84,15 @@ PLOTLY_CONFIG = {"displaylogo": False, "responsive": True, "modeBarButtonsToRemo
 SELECT_CONFIG = {"displaylogo": False, "responsive": True, "modeBarButtonsToRemove": ["autoScale2d"]}
 
 
-def chart(fig, key=None, select=False):
+def chart(fig, key=None, select=False, on_select="rerun"):
     # theme=None keeps the project's colours and fonts; bidi.figure gives Hebrew chart text a right-to-left base.
-    # select=True: clicking or dragging over points selects them, and the selection comes back to the page.
+    # select=True: clicking or dragging over points selects them, and the selection comes back to the page;
+    # on_select: a callback to run first (it reads the selection from st.session_state[key]).
     if not select:
         st.plotly_chart(bidi.figure(fig), config=PLOTLY_CONFIG, key=key, theme=None, width="stretch")
         return None
     return st.plotly_chart(bidi.figure(fig), config=SELECT_CONFIG, key=key, theme=None, width="stretch",
-                           on_select="rerun", selection_mode=("points", "box", "lasso"))
+                           on_select=on_select, selection_mode=("points", "box", "lasso"))
 
 
 def selected_names(key):

@@ -99,12 +99,12 @@ def ses_composition(comp, cats, labels, x_title="אשכול חברתי־כלכל
 
 def box_by_district(df, y_label="רשומות עבירה לכל 1,000 תושבים"):
     """Distribution of the rate in each CBS district (one box per district, every authority as a point), ordered by
-    median. One colour for all: the axis already names each district, so a hue per box would only add noise."""
+    median. Each district has its own colour (theme.district_color), the same whatever the filter or the order."""
     order = df.groupby("district")["rate"].median().sort_values(ascending=False).index.tolist()
     traces = []
     for dname in order:
         g = df[df["district"] == dname]
-        col = T.SINGLE
+        col = T.district_color(dname)
         traces.append({"type": "box", "name": dname, "y": g["rate"].tolist(), "boxpoints": "all", "jitter": 0.45, "pointpos": 0,
                        "marker": {"size": 5, "color": col, "opacity": 0.7}, "line": {"color": col, "width": 1.6},
                        "fillcolor": rgba(col, 0.22), "quartilemethod": "linear",
