@@ -106,3 +106,21 @@ with p2:
 ui.unit(f"נקודה = רשות; טבעת = רשות חריגה; נקודות קרובות = רשויות דומות. אלה שתי חלוקות נפרדות של הרשויות, כל אחת ל-{K}: "
         "לפי הרכב העבירות (אשכולות 1, 2, 3...) ולפי חמשת המשתנים של הלמ״ס (קבוצות א, ב, ג...), ולכן קבוצה א אינה אשכול 1. "
         "לצירים אין יחידות: כל ציר מסכם כמה משתנים, וכתוב עליו מה הוא מבדיל.")
+
+# Does the crime cluster go with the socio-economic group? On every authority that has both, whatever the filters.
+ui.md_at(st, "#### האם אשכול הפשיעה קשור למצב החברתי־כלכלי?")
+ct = Mx.crosstab(labels, slabels)
+p_text = "p קטן מ-0.001" if ct["p"] < 0.001 else T.ltr(f"p = {ct['p']:.3f}")   # no "<": it would be mirrored in the Hebrew line
+v_text = T.ltr(f"Cramér's V = {ct['cramers_v']:.2f}")
+ui.finding(f"עוצמת הקשר: <b>{v_text}</b> (קשר {Mx.strength_words(ct['cramers_v'])}; 0 = אין קשר, 1 = קשר מלא). "
+           f"מבחן חי בריבוע: {p_text}, על {ct['n']} רשויות.")
+ui.chart(C.crosstab_heatmap(ct, lambda c: "אבגדהו"[int(c) - 1]), key="q2_heat")
+ui.unit(f"כל שורה היא אשכול פשיעה, וסכומה 100%: איזה חלק מהרשויות שלו נמצא בכל קבוצה חברתית־כלכלית. בסוגריים: מספר הרשויות. "
+        f"החישוב על כל {ct['n']} הרשויות שיש להן את שני הסיווגים, בלי קשר לסינון האוכלוסייה. "
+        "קשר כזה מתאר חפיפה בין שתי החלוקות, ואינו מוכיח שהמצב הכלכלי גורם להרכב הפשיעה.")
+missing = sorted(NAMES[k] for k in labels if k not in slabels)
+min_exp = "פחות מ-0.1" if ct["min_expected"] < 0.1 else f"{ct['min_expected']:.1f}"
+notes = ([f"חסרים נתוני למ״ס, ולכן לא בטבלה הזו: {', '.join(missing)}."] if missing else []) + \
+        ([f"בחלק מהמשבצות הספירה הצפויה קטנה מ-5 (הקטנה: {min_exp}), ולכן ערך p הוא קירוב בלבד."] if ct["min_expected"] < 5 else [])
+if notes:
+    ui.note(" ".join(notes))

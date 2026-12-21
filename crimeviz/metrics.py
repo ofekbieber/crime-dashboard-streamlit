@@ -6,6 +6,7 @@ import math
 
 import numpy as np
 import pandas as pd
+from scipy.stats import chi2_contingency
 
 LEVELS = ["נמוכה", "בינונית", "גבוהה"]
 
@@ -172,6 +173,24 @@ def pca_axis_words(loadings, features, labels, index):
     if pos and neg:
         return f"{' ו'.join(pos)} מול {' ו'.join(neg)}"
     return " ו".join(pos or neg) or "ללא כיוון בולט"
+
+
+def crosstab(crime_labels, socio_labels):
+    """Crime-composition cluster x socio-economic group for authorities in both: counts, row percentages
+    (the share of each crime cluster's authorities in every socio-economic group), Cramér's V and the chi-square
+    p-value (with the smallest expected count, since the test is unreliable below 5)."""
+    keys = [k for k in crime_labels if k in socio_labels]
+    ct = pd.crosstab(pd.Series([crime_labels[k] for k in keys], name="crime"), pd.Series([socio_labels[k] for k in keys], name="socio"))
+    row_pct = ct.div(ct.sum(axis=1), axis=0) * 100
+    chi2, p, dof, expected = chi2_contingency(ct)
+    n = int(ct.values.sum())
+    v = math.sqrt(chi2 / n / (min(ct.shape) - 1)) if min(ct.shape) > 1 else float("nan")
+    return {"counts": ct, "row_pct": row_pct, "n": n, "cramers_v": v, "p": float(p), "min_expected": float(expected.min())}
+
+
+def strength_words(v):
+    """Plain words for Cramér's V (Cohen's conventions for this table size are roughly 0.1 / 0.3 / 0.5)."""
+    return "חלש" if v < 0.2 else ("בינוני" if v < 0.4 else "חזק")
 
 
 def separation_words(silhouette):

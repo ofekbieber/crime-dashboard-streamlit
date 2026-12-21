@@ -115,3 +115,21 @@ def pca_scatter(points, labels_by_key, names, var, axis_words, cluster_names, ou
     lay["margin"] = dict(lay["margin"], l=max(lay["margin"].get("l", 0), 72), b=max(lay["margin"].get("b", 0), 72))
     lay["dragmode"] = "select"          # dragging a rectangle selects authorities (linked to the map and the other chart)
     return {"data": traces, "layout": lay}
+
+
+def crosstab_heatmap(ct, group_name):
+    """Crime cluster (rows) x socio-economic group (columns): colour = % of the row, text = % and count.
+    group_name: socio-economic group number -> its letter (א, ב, ג...), as in the cluster chart above it."""
+    counts, pct = ct["counts"], ct["row_pct"]
+    rows = [f"אשכול {r} (n={int(counts.loc[r].sum())})" for r in counts.index]
+    cols = [f"קבוצה {group_name(c)} (n={int(counts[c].sum())})" for c in counts.columns]
+    text = [[f"{pct.iloc[i, j]:.0f}%<br>({int(counts.iloc[i, j])})" for j in range(counts.shape[1])] for i in range(counts.shape[0])]
+    trace = {"type": "heatmap", "z": pct.values.round(1).tolist(), "x": cols, "y": rows, "zmin": 0, "zmax": 100,
+             "colorscale": T.seq_scale(T.HEAT), "text": text, "texttemplate": "%{text}", "textfont": {"size": 13},
+             "xgap": 3, "ygap": 3, "colorbar": {"title": {"text": "% מהשורה"}, "thickness": 12, "ticksuffix": "%"},
+             "customdata": [[[r, group_name(c), int(counts.iloc[i, j])] for j, c in enumerate(counts.columns)] for i, r in enumerate(counts.index)],
+             "hovertemplate": "<b>אשכול %{customdata[0]} · קבוצה חברתית־כלכלית %{customdata[1]}</b>"
+                              "<br>%{z:.1f}% מהרשויות באשכול<br>%{customdata[2]} רשויות<extra></extra>"}
+    lay = T.base_layout(80 + 70 * len(rows), xaxis=T.axis("קבוצה חברתית־כלכלית (הלמ״ס 2023)", side="bottom", gridcolor="rgba(0,0,0,0)"),
+                        yaxis=T.axis("אשכול הרכב העבירות", autorange="reversed", gridcolor="rgba(0,0,0,0)"))
+    return {"data": [trace], "layout": lay}

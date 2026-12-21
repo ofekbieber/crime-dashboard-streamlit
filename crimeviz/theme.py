@@ -17,6 +17,7 @@ DIV_NEG, DIV_MID, DIV_POS = "#2b6cb0", "#eef0f2", "#c53030"   # Q3 similarity: b
 CLUSTER = ["#2a78d6", "#d95926", "#199e70", "#9085e9", "#c98500", "#d55181"]
 SOCIO_GROUP = ["#0b6e78", "#e3b23c", "#6b2d5c", "#5b8fa8", "#b03a2e", "#9e9d24"]   # Q2 socio-economic groups, unlike CLUSTER
 QUARTILE = ["#1baf7a", "#eda100", "#e05a47", "#8e3b8f"]   # quartiles of a rate, low to high
+HEAT = ["#fff7e6", "#fde0a8", "#f8b45c", "#ec7b3d", "#d1495b", "#8e2c5a"]   # magnitude in a heatmap: light cream to dark wine
 DISTRICT_ORDER = ["ירושלים", "הצפון", "חיפה", "המרכז", "תל אביב", "הדרום", "אזור יהודה והשומרון"]
 DISTRICT = ["#2a78d6", "#eb6834", "#1baf7a", "#b8336a", "#eda100", "#6250d6", "#0f9fb5"]   # same order
 MAP_SEA, MAP_LAND, MAP_NEIGHBOUR, MAP_BORDER = "#dbe8f2", "#efe8d8", "#f6f4ef", "#9aa4b1"
@@ -37,6 +38,10 @@ def cluster_color(k):
 
 def socio_color(k):
     return SOCIO_GROUP[(int(k) - 1) % len(SOCIO_GROUP)]
+
+
+def seq_scale(colors):
+    return [[i / (len(colors) - 1), col] for i, col in enumerate(colors)]
 
 
 def diverging_scale():

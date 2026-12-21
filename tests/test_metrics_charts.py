@@ -193,3 +193,13 @@ def test_cluster_chart_marks_the_selected_authorities_and_fades_the_rest():
     plain = C2.pca_scatter(*args)
     assert all(t["name"] != "רשויות שנבחרו" for t in plain["data"])
     assert all(o == 0.85 for t in plain["data"] if t["name"].startswith("אשכול") for o in t["marker"]["opacity"])
+
+
+def test_crosstab_rows_are_percent_and_heatmap_shows_them():
+    ct = Mx.crosstab(CL["crime"]["by_k"]["3"]["labels"], CL["socio"]["by_k"]["3"]["labels"])
+    assert np.allclose(ct["row_pct"].sum(axis=1), 100)
+    assert ct["counts"].values.sum() == ct["n"] == 255     # the two authorities without CBS data are left out
+    assert 0.3 < ct["cramers_v"] < 0.5          # 0.40 in the check of 7.12
+    fig = C2.crosstab_heatmap(ct, lambda c: "אבגדהו"[int(c) - 1])
+    assert np.allclose(np.array(fig["data"][0]["z"]).sum(axis=1), 100, atol=0.2)
+    assert [x.split(" (")[0] for x in fig["data"][0]["x"]] == ["קבוצה א", "קבוצה ב", "קבוצה ג"]

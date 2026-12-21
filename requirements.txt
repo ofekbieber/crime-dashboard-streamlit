@@ -3,5 +3,6 @@ streamlit==1.68.0
 plotly==6.9.0
 pandas==3.0.5
 numpy==2.5.3
+scipy==1.18.1
 starlette==1.7.0
 uvicorn==0.54.0
