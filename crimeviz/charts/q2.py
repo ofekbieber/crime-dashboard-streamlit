@@ -16,6 +16,7 @@ MAP_STYLE = "white-bg"   # a style with no tiles and no fonts to load
 MAP_TILES = os.environ.get("CRIMEVIZ_MAP_TILES", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
 MAP_TILES_ATTRIBUTION = "© OpenStreetMap contributors"
 QUARTILE_NAMES = ["רביעון 1 (הנמוך)", "רביעון 2", "רביעון 3", "רביעון 4 (הגבוה)"]   # legend and tooltip
+MAP_HEIGHT = 720
 
 
 def map_layers(basemap):
@@ -50,7 +51,7 @@ def map_figure(df, color_by, highlight=(), labels=None, basemap=None):
     size = lambda pop: (6 + 26 * np.sqrt(np.sqrt(pop) / np.sqrt(df["population"].max()))).round(1).tolist()
 
     def hover(g):
-        group = (lambda r: (labels or {}).get(int(r["cluster"]), f"אשכול {int(r['cluster'])}") if r.get("cluster") == r.get("cluster") else "") \
+        group = (lambda r: (labels or {}).get(int(r["cluster"]), f"אשכול פשיעה {int(r['cluster'])}") if r.get("cluster") == r.get("cluster") else "") \
             if color_by == "cluster" else (lambda r: QUARTILE_NAMES[int(r["q"])])
         density = lambda r: "צפיפות: אין נתון" if r["density"] != r["density"] else f"{r['density']:,.0f} תושבים לקמ״ר"
         return ([[r["name"], group(r), r["rate"], f"{int(r['population']):,}", density(r)] for _, r in g.iterrows()],
@@ -73,11 +74,12 @@ def map_figure(df, color_by, highlight=(), labels=None, basemap=None):
             g = df[df["cluster"] == c]
             cd, ht = hover(g)
             traces.append({"type": "scattermap", "lat": g["lat"].tolist(), "lon": g["lon"].tolist(), "mode": "markers",
-                           "name": (labels or {}).get(int(c), f"אשכול {int(c)}"),
+                           "name": (labels or {}).get(int(c), f"אשכול פשיעה {int(c)}"),
                            "marker": {"size": size(g["population"]), "color": T.cluster_color(c), "opacity": 0.88}, "customdata": cd, "hovertemplate": ht})
-    lay = T.base_layout(640, margin={"l": 0, "r": 0, "t": 8, "b": 0},
-                        map={"style": MAP_STYLE, "layers": map_layers(basemap), "center": {"lat": 31.45, "lon": 35.0}, "zoom": 6.3},
-                        legend={"orientation": "v", "yanchor": "top", "y": 0.98, "xanchor": "right", "x": 0.99, "bgcolor": "rgba(255,255,255,0.85)",
+    # framed on Israel, from Metula to Eilat, in a tall chart beside the density chart; the legend over the sea
+    lay = T.base_layout(MAP_HEIGHT, margin={"l": 0, "r": 0, "t": 8, "b": 0},
+                        map={"style": MAP_STYLE, "layers": map_layers(basemap), "center": {"lat": 31.42, "lon": 34.95}, "zoom": 6.7},
+                        legend={"orientation": "v", "yanchor": "top", "y": 0.99, "xanchor": "left", "x": 0.01, "bgcolor": "rgba(255,255,255,0.85)",
                                 "bordercolor": T.LINE, "borderwidth": 1, "font": {"size": 12}})
     lay.pop("xaxis"), lay.pop("yaxis")
     lay["clickmode"] = "event+select"   # clicking an authority selects it (linked to the cluster charts)
@@ -121,15 +123,57 @@ def crosstab_heatmap(ct, group_name):
     """Crime cluster (rows) x socio-economic group (columns): colour = % of the row, text = % and count.
     group_name: socio-economic group number -> its letter (א, ב, ג...), as in the cluster chart above it."""
     counts, pct = ct["counts"], ct["row_pct"]
-    rows = [f"אשכול {r} (n={int(counts.loc[r].sum())})" for r in counts.index]
+    rows = [f"אשכול פשיעה {r} (n={int(counts.loc[r].sum())})" for r in counts.index]
     cols = [f"קבוצה {group_name(c)} (n={int(counts[c].sum())})" for c in counts.columns]
     text = [[f"{pct.iloc[i, j]:.0f}%<br>({int(counts.iloc[i, j])})" for j in range(counts.shape[1])] for i in range(counts.shape[0])]
     trace = {"type": "heatmap", "z": pct.values.round(1).tolist(), "x": cols, "y": rows, "zmin": 0, "zmax": 100,
              "colorscale": T.seq_scale(T.HEAT), "text": text, "texttemplate": "%{text}", "textfont": {"size": 13},
              "xgap": 3, "ygap": 3, "colorbar": {"title": {"text": "% מהשורה"}, "thickness": 12, "ticksuffix": "%"},
              "customdata": [[[r, group_name(c), int(counts.iloc[i, j])] for j, c in enumerate(counts.columns)] for i, r in enumerate(counts.index)],
-             "hovertemplate": "<b>אשכול %{customdata[0]} · קבוצה חברתית־כלכלית %{customdata[1]}</b>"
+             "hovertemplate": "<b>אשכול פשיעה %{customdata[0]} · קבוצה חברתית־כלכלית %{customdata[1]}</b>"
                               "<br>%{z:.1f}% מהרשויות באשכול<br>%{customdata[2]} רשויות<extra></extra>"}
     lay = T.base_layout(80 + 70 * len(rows), xaxis=T.axis("קבוצה חברתית־כלכלית (הלמ״ס 2023)", side="bottom", gridcolor="rgba(0,0,0,0)"),
                         yaxis=T.axis("אשכול הרכב העבירות", autorange="reversed", gridcolor="rgba(0,0,0,0)"))
     return {"data": [trace], "layout": lay}
+
+
+def density_scatter(df, medians, highlight=(), n_labels=3):
+    """Population density (x, log scale: from a few residents per km² to tens of thousands) against the crime rate
+    (y), one point per authority that has a density; a line through the median rate of each tenth of the density
+    (metrics.binned_medians). The authorities with the highest rates are named. highlight: names selected (map,
+    this chart or the search): they get a dark ring and the others fade."""
+    hl = set(highlight)
+    d = df.dropna(subset=["density"])
+    cd = [[r["name"], f"{r['density']:,.0f}", f"{int(r['population']):,}"] for _, r in d.iterrows()]
+    traces = [{"type": "scatter", "mode": "markers", "x": d["density"].tolist(), "y": d["rate"].tolist(), "name": "רשות",
+               "customdata": cd, "showlegend": False,
+               "marker": {"size": 8, "color": T.SINGLE, "opacity": [0.75 if not hl or n in hl else 0.15 for n in d["name"]],
+                          "line": {"color": T.SURFACE, "width": 1}},
+               "hovertemplate": "<b>%{customdata[0]}</b><br>שיעור: %{y:.1f} רשומות לכל 1,000 תושבים בשנה"
+                                "<br>%{customdata[1]} תושבים לקמ״ר · %{customdata[2]} תושבים<extra></extra>"},
+              {"type": "scatter", "mode": "lines", "x": [m[0] for m in medians], "y": [m[1] for m in medians],   # lines only: not selectable
+               "name": "חציון השיעור בכל עשירון צפיפות", "line": {"color": T.INK, "width": 2},
+               "customdata": [[f"{m[0]:,.0f}", m[2]] for m in medians],
+               "hovertemplate": "<b>עשירון צפיפות סביב %{customdata[0]} תושבים לקמ״ר</b><br>חציון השיעור: %{y:.1f}"
+                                "<br>%{customdata[1]} רשויות<extra></extra>"}]
+    top = d.nlargest(n_labels, "rate")
+    top = top[~top["name"].isin(hl)]
+    if len(top):
+        # under the point: these are the highest rates, so there is room below; centred, because a Hebrew name set
+        # beside a point grows away from it in the wrong direction near the axis
+        traces.append({"type": "scatter", "mode": "text", "x": top["density"].tolist(), "y": top["rate"].tolist(), "text": top["name"].tolist(),
+                       "textposition": "bottom center", "textfont": {"size": 11, "color": T.INK2}, "hoverinfo": "skip", "showlegend": False})
+    sel = d[d["name"].isin(hl)]
+    if len(sel):
+        traces.append({"type": "scatter", "mode": "markers+text" if len(sel) <= 12 else "markers", "x": sel["density"].tolist(),
+                       "y": sel["rate"].tolist(), "name": "רשויות שנבחרו", "text": sel["name"].tolist(),
+                       "customdata": [[n] for n in sel["name"]], "textposition": "top center", "textfont": {"size": 11, "color": T.INK},
+                       "marker": {"size": 15, "symbol": "diamond-open", "color": "#1d3557", "line": {"width": 2.5}}, "hoverinfo": "skip"})
+    # both axes logarithmic: density spans four orders of magnitude, and a few rates (tourism) are several times the rest
+    xt = [v for v in (1, 10, 100, 1000, 10000, 100000) if v <= d["density"].max() * 3]
+    yt = [v for v in (2, 5, 10, 20, 50, 100, 200, 500) if d["rate"].min() / 2 <= v <= d["rate"].max() * 2]
+    lay = T.base_layout(MAP_HEIGHT - 120, xaxis=T.axis("צפיפות: תושבים לקמ״ר (סולם לוגריתמי)", type="log", tickvals=xt, ticktext=[f"{v:,}" for v in xt]),
+                        yaxis=T.axis("רשומות עבירה לכל 1,000 תושבים בשנה (סולם לוגריתמי)", type="log", tickvals=yt, ticktext=[str(v) for v in yt]),
+                        legend={"orientation": "h", "yanchor": "bottom", "y": 1.01, "xanchor": "right", "x": 1, "font": {"size": 12}})
+    lay["dragmode"] = "select"          # dragging a rectangle selects authorities (linked to the map)
+    return {"data": traces, "layout": lay}

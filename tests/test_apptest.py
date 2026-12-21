@@ -17,14 +17,16 @@ os.chdir(ROOT)
 
 PAGES = {
     "views/home.py": [],
-    "views/q1_socioeconomic.py": [("selectbox", "q1_year", 2023), ("multiselect", "q1_districts", ["חיפה", "הדרום"]), ("selectbox", "q1_minpop", 50000)],
+    "views/q1_socioeconomic.py": [("selectbox", "q1_year", 2023), ("radio", "q1_xvar", "wage"), ("radio", "q1_xvar", "acad"), ("radio", "q1_k", 5),
+                                  ("multiselect", "q1_search", ["חיפה", "צור הדסה"]), ("multiselect", "q1_districts", ["חיפה", "הדרום"]),
+                                  ("selectbox", "q1_minpop", 50000)],
     "views/q2_spatial.py": [("radio", "q2_mode", "אשכולות הרכב הפשיעה"), ("radio", "q2_k", 5), ("multiselect", "q2_search", ["חיפה", "אילת"]),
                             ("selectbox", "q2_minpop", 20000)],
     "views/q3_temporal.py": [("radio", "q3_view", "כל הזוגות יחד"), ("multiselect", "q3_cats", ["violence", "order"])],
     "views/about.py": [],
 }
-CONTROLS = {"views/q1_socioeconomic.py": {"q1_year", "q1_districts", "q1_minpop"},
-            "views/q2_spatial.py": {"q2_minpop", "q2_k", "q2_search", "q2_mode"},
+CONTROLS = {"views/q1_socioeconomic.py": {"q1_year", "q1_districts", "q1_minpop", "q1_xvar", "q1_k", "q1_search"},
+            "views/q2_spatial.py": {"q2_minpop", "q2_search", "q2_mode"},      # the number of clusters only with the cluster colours
             "views/q3_temporal.py": {"q3_view", "q3_cats"}}
 WIDGETS = ("selectbox", "multiselect", "radio", "number_input", "slider", "text_input", "checkbox", "toggle")
 # what the page text must never say: file names, folders, dates of changes, or how the project got here
@@ -110,16 +112,17 @@ def test_singular_counts_in_q2_legend():
     assert any("רשות אחת" in n for n in names) and not any("1 רשויות" in n for n in names)
 
 
-def test_q2_cluster_scatters_follow_the_population_filter():
-    at = run("views/q2_spatial.py")
-    at.selectbox(key="q2_minpop").set_value(50000).run()
+def test_q1_cluster_scatters_follow_the_district_and_population_filters():
+    at = run("views/q1_socioeconomic.py")
+    at.multiselect(key="q1_districts").set_value(["המרכז"]).run()
+    at.selectbox(key="q1_minpop").set_value(50000).run()
     figs = figures(at)
     plain = lambda t: re.sub("[\u2066-\u2069]", "", t)
-    shown = {plain(p) for f in ("q2_pca_c", "q2_pca_s") for t in figs[f]["data"] if t.get("mode") == "markers" for p in t["text"]}
+    shown = {plain(p) for f in ("q1_pca_c", "q1_pca_s") for t in figs[f]["data"] if t.get("mode") == "markers" for p in t["text"]}
     from crimeviz import data
     A = data.q2()
-    big = set(A.loc[A["population"] >= 50000, "name"])
-    assert shown and shown <= big
+    ok = set(A.loc[(A["population"] >= 50000) & (A["district"] == "המרכז"), "name"])
+    assert shown and shown <= ok
 
 
 def test_q3_category_filter_shows_only_the_chosen_colours_on_the_same_axes():
@@ -151,14 +154,45 @@ def test_q3_all_pairs_average_matches_the_quarter_averages():
     assert abs(M.pair_kinds(prof, A)["same_quarter"]["mean"] - sum(q) / 4) < 1e-9
 
 
-def test_q2_socio_groups_have_letters_and_their_own_colours():
+def test_q1_socio_groups_have_letters_and_their_own_colours():
     from crimeviz import theme
-    f = figures(run("views/q2_spatial.py"))["q2_pca_s"]
+    f = figures(run("views/q1_socioeconomic.py"))["q1_pca_s"]
     groups = [t for t in f["data"] if t.get("mode") == "markers"]
     names = [re.sub("[\u2066-\u2069]", "", t["name"]) for t in groups]
     assert [n.split(" (")[0] for n in names] == [f"קבוצה חברתית־כלכלית {ch}" for ch in "אבג"]
-    assert {t["marker"]["color"] for t in groups} <= set(theme.SOCIO_GROUP)
-    assert not set(theme.SOCIO_GROUP) & set(theme.CLUSTER)
+    assert {t["marker"]["color"] for t in groups} <= set(theme.SOCIO_GROUP[:3])
+    assert not set(theme.SOCIO_GROUP[:3]) & set(theme.CLUSTER[:3])     # up to three, no group shares a hue with a crime cluster
+
+
+def test_the_clusters_and_the_heatmap_moved_from_q2_to_q1():
+    q1 = figures(run("views/q1_socioeconomic.py"))
+    q2 = figures(run("views/q2_spatial.py"))
+    assert {"q1_pca_c", "q1_pca_s", "q1_heat"} <= set(q1)
+    assert set(q2) == {"q2_map", "q2_dens"}
+
+
+def test_the_number_of_clusters_is_one_value_across_the_two_pages():
+    at = run("views/q1_socioeconomic.py")
+    at.radio(key="q1_k").set_value(5).run()
+    at.switch_page("views/q2_spatial.py").run()
+    at.radio(key="q2_mode").set_value("אשכולות הרכב הפשיעה").run()
+    assert at.radio(key="q2_k").value == 5
+    names = [re.sub("[\u2066-\u2069]", "", t.get("name", "")) for t in figures(at)["q2_map"]["data"]]
+    assert sum(n.startswith("אשכול פשיעה ") for n in names) == 5
+    at.radio(key="q2_k").set_value(2).run()
+    at.switch_page("views/q1_socioeconomic.py").run()
+    assert at.radio(key="q1_k").value == 2
+
+
+def test_q1_x_variable_groups_have_equal_sizes_and_ranges_on_the_axis():
+    at = run("views/q1_socioeconomic.py")
+    at.radio(key="q1_xvar").set_value("wage").run()
+    f = figures(at)["q1_comp"]
+    top = f["data"][0]
+    assert len(top["x"]) == 5 and max(map(int, top["text"])) - min(map(int, top["text"])) <= 1
+    assert all(re.fullmatch(r"\d+\.\d–\d+\.\d", re.sub("[\u2066-\u2069]", "", x)) for x in top["x"])
+    fin = " ".join(m.value for m in at.markdown if "cv-finding" in m.value and "ספירמן" in m.value)
+    assert "ρ\u00a0=\u00a0" in re.sub("[\u2066-\u2069]", "", fin)       # one piece, kept on one line
 
 
 def _selected_in(fig):
@@ -167,25 +201,41 @@ def _selected_in(fig):
     return sorted(plain(c[0]) for t in sel for c in t.get("customdata", []))
 
 
-def test_q2_search_marks_the_same_authorities_in_all_three_linked_charts_and_clear_empties_them():
+def test_q2_search_marks_the_same_authorities_on_the_map_and_the_density_chart_and_clear_empties_them():
     at = run("views/q2_spatial.py")
     at.multiselect(key="q2_search").set_value(["חיפה", "מטולה"]).run()
     figs = figures(at)
-    for key in ("q2_map", "q2_pca_c", "q2_pca_s"):
+    for key in ("q2_map", "q2_dens"):
         assert _selected_in(figs[key]) == ["חיפה", "מטולה"], key
-    assert any("נבחרו 2 רשויות" in c.value and "הן מסומנות" in c.value for c in at.caption)
+    assert any("נבחרו 2 רשויות" in c.value and "הן מסומנות במפה ובתרשים הצפיפות" in c.value for c in at.caption)
     at.button(key="q2_clear").click().run()
     assert at.multiselect(key="q2_search").value == []
     assert all(_selected_in(f) == [] for f in figures(at).values())
 
 
-def test_q2_selection_caption_is_singular_for_one_authority_and_says_what_is_not_shown():
+def test_q1_search_marks_the_same_authorities_in_both_cluster_charts_and_clear_empties_them():
+    at = run("views/q1_socioeconomic.py")
+    at.multiselect(key="q1_search").set_value(["חיפה", "מטולה"]).run()
+    figs = figures(at)
+    for key in ("q1_pca_c", "q1_pca_s"):
+        assert _selected_in(figs[key]) == ["חיפה", "מטולה"], key
+    at.button(key="q1_clear").click().run()
+    assert at.multiselect(key="q1_search").value == []
+    pca = [f for k, f in figures(at).items() if k.startswith("q1_pca")]     # fresh keys after clearing
+    assert len(pca) == 2 and all(_selected_in(f) == [] for f in pca)
+
+
+def test_selection_captions_are_singular_for_one_authority_and_say_what_is_not_shown():
     at = run("views/q2_spatial.py")
-    at.multiselect(key="q2_search").set_value(["צור הדסה"]).run()
+    at.multiselect(key="q2_search").set_value(["אריאל"]).run()
+    cap = " ".join(c.value for c in at.caption)
+    assert "נבחרה רשות אחת: אריאל. היא מסומנת" in cap and "אין להן צפיפות, ולכן לא בתרשים הצפיפות: אריאל" in cap
+    at.selectbox(key="q2_minpop").set_value(50000).run()
+    assert "לא מוצגות כרגע, כי מתחת לסף האוכלוסייה: אריאל" in " ".join(c.value for c in at.caption)
+    at = run("views/q1_socioeconomic.py")
+    at.multiselect(key="q1_search").set_value(["צור הדסה"]).run()
     cap = " ".join(c.value for c in at.caption)
     assert "נבחרה רשות אחת: צור הדסה. היא מסומנת" in cap and "חסרים נתוני למ״ס" in cap
-    at.selectbox(key="q2_minpop").set_value(50000).run()
-    assert "לא מוצגות כרגע, כי מתחת לסף האוכלוסייה: צור הדסה" in " ".join(c.value for c in at.caption)
 
 
 def test_selected_names_reads_chart_selections_without_direction_marks(monkeypatch):

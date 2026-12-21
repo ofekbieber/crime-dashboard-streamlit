@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 import pandas as pd
-from scipy.stats import chi2_contingency
+from scipy.stats import chi2_contingency, spearmanr
 
 LEVELS = ["נמוכה", "בינונית", "גבוהה"]
 
@@ -90,22 +90,58 @@ def sankey_flows(df, var, cats, district_order=None):
                               "records": int(g["n_" + c].sum())})
     return {"nodes": nodes, "links": links, "population": int(P), "n_cities": int(len(d))}
 
-def ses_composition(df, cats):
-    """Per socio-economic cluster: authorities, population, weighted total rate (all valid records / population) and
-    the composition: each character's share of the cluster's classified records (the seven add up to 100%; the
-    unclassified police group 1200 is counted in the rate, not in the composition, as everywhere in the project)."""
+def group_composition(df, col, cats):
+    """Per value of column col (a socio-economic cluster, or a group from equal_groups): authorities, population,
+    weighted total rate (all valid records / population) with its 95% interval, and the composition: each character's
+    share of the group's classified records (the seven add up to 100%; the unclassified police group 1200 is counted
+    in the rate, not in the composition, as everywhere in the project). Also the range of col in the group."""
     rows = []
-    for ses, g in df.groupby("ses"):
+    for v, g in df.groupby(col):
         rec = g["offences"].sum()
         pop = g["population"].sum()
-        row = {"ses": int(ses), "n": int(len(g)), "population": int(pop), "records": int(rec), "rate": float(rec / pop * 1000),
+        row = {"group": int(v), "n": int(len(g)), "population": int(pop), "records": int(rec), "rate": float(rec / pop * 1000),
                "rate_ci": tuple(x * 1000 / pop for x in poisson_ci(int(rec))), "mean_rate": float(g["rate"].mean())}
         classified = sum(g["n_" + c].sum() for c in cats)
         row["unclassified"] = int(g["n_other"].sum())
         for c in cats:
             row["share_" + c] = float(g["n_" + c].sum() / classified * 100) if classified else float("nan")
         rows.append(row)
-    return pd.DataFrame(rows).sort_values("ses").reset_index(drop=True)
+    return pd.DataFrame(rows).sort_values("group").reset_index(drop=True)
+
+
+def ses_composition(df, cats):
+    """group_composition by the CBS socio-economic cluster (column ses)."""
+    return group_composition(df, "ses", cats).rename(columns={"group": "ses"})
+
+
+def equal_groups(values, n):
+    """Group number (0 = lowest) of each value in n groups of about equal size, by rank (so equal values never
+    leave a group empty), with the lowest and highest value in every group: (labels, [(low, high), ...])."""
+    v = pd.Series(values, dtype=float)
+    labels = pd.qcut(v.rank(method="first"), n, labels=False).astype(int)
+    ranges = [(float(v[labels == g].min()), float(v[labels == g].max())) for g in range(n)]
+    return labels, ranges
+
+
+def n_groups(n_authorities):
+    """How many equal groups a variable is cut into: five when there are at least 25 authorities (5 or more in each),
+    fewer for a narrow filter."""
+    return 5 if n_authorities >= 25 else 4 if n_authorities >= 16 else 3 if n_authorities >= 9 else 2
+
+
+def spearman(x, y):
+    """Spearman's rank correlation of two columns over the rows that have both: (rho, p, n)."""
+    d = pd.DataFrame({"x": x, "y": y}).dropna()
+    if len(d) < 3:
+        return float("nan"), float("nan"), int(len(d))
+    r = spearmanr(d["x"], d["y"])
+    return float(r.statistic), float(r.pvalue), int(len(d))
+
+
+def correlation_words(rho):
+    """Plain words for a correlation (|rho| under 0.1 / 0.3 / 0.5, the usual reading)."""
+    a = abs(rho)
+    return "כמעט אין קשר" if a < 0.1 else ("קשר חלש" if a < 0.3 else ("קשר בינוני" if a < 0.5 else "קשר חזק"))
 
 
 def box_stats(values):
@@ -126,6 +162,15 @@ def q2_rate(df, cat=None):
     """Records per 1,000 residents per year, 2022-2024 (cat=None: all records)."""
     col = "total" if cat in (None, "all") else "n_" + cat
     return df[col] / (df["population"] * YEARS_Q2) * 1000
+
+
+def binned_medians(x, y, n=10):
+    """The median of y in n equal groups of x (by rank): a line that follows the middle of a scatter without
+    fitting any shape to it. Returns [(median x, median y, authorities)] from the lowest x group up."""
+    d = pd.DataFrame({"x": x, "y": y}).dropna()
+    labels, _ = equal_groups(d["x"].reset_index(drop=True), n)
+    d = d.reset_index(drop=True).assign(g=labels)
+    return [(float(g["x"].median()), float(g["y"].median()), int(len(g))) for _, g in d.groupby("g")]
 
 
 def quartiles(rates):

@@ -108,6 +108,40 @@ def selected_names(key):
     return out
 
 
+def linked(page, charts, search_key):
+    """Charts whose selections mark the same authorities in all of them (with a search box): each chart's key for this
+    run, the names chosen anywhere, and a callback that clears everything. Clearing starts the charts again with fresh
+    keys, which empties their selections, and empties the search."""
+    gen = st.session_state.get(f"{page}_sel_gen", 0)
+    keys = {c: c if gen == 0 else f"{c}_{gen}" for c in charts}
+    chosen = set(st.session_state.get(search_key) or []) | set().union(*(selected_names(k) for k in keys.values()))
+
+    def clear():
+        st.session_state[f"{page}_sel_gen"] = gen + 1
+        st.session_state[search_key] = []
+    return keys, chosen, clear
+
+
+def selection_line(where, names, where_marked, missing=()):
+    """The line above linked charts: which authorities are chosen (singular for one) and where they are marked;
+    missing: [(reason, names)] for chosen authorities that one of the charts cannot show."""
+    names = sorted(names)
+    one = len(names) == 1
+    text = (f"{'נבחרה' if one else 'נבחרו'} {count(len(names), 'רשות אחת', 'רשויות')}: " + ", ".join(names[:10])
+            + (f" ועוד {len(names) - 10}" if len(names) > 10 else "") + f". {'היא מסומנת' if one else 'הן מסומנות'} {where_marked}.")
+    text += "".join(f" {reason}: {', '.join(sorted(ns))}." for reason, ns in missing if ns)
+    caption_at(where, text)
+
+
+def cluster_k(where, key):
+    """The number of crime clusters. One value for the whole dashboard (part ד of question 1 and the map of
+    question 2): each page has its own radio, which starts from the last value chosen on either page."""
+    if key not in st.session_state:
+        st.session_state[key] = st.session_state.get("cluster_k", 3)
+    st.session_state["cluster_k"] = st.session_state[key]
+    return where.radio("מספר אשכולות", [2, 3, 4, 5, 6], horizontal=True, key=key)
+
+
 def table(df, key=None, height=None, column_config=None, decimals=None):
     """A table with thousands separators and "—" for missing values. Numbers show no decimals when every value is
     whole and one otherwise, unless decimals = {column: digits} says so."""
