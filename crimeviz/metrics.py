@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 import pandas as pd
-from scipy.stats import chi2_contingency
+from scipy.stats import chi2_contingency, spearmanr
 
 LEVELS = ["נמוכה", "בינונית", "גבוהה"]
 
@@ -90,22 +90,58 @@ def sankey_flows(df, var, cats, district_order=None):
                               "records": int(g["n_" + c].sum())})
     return {"nodes": nodes, "links": links, "population": int(P), "n_cities": int(len(d))}
 
-def ses_composition(df, cats):
-    """Per socio-economic cluster: authorities, population, weighted total rate (all valid records / population) and
-    the composition: each character's share of the cluster's classified records (the seven add up to 100%; the
-    unclassified police group 1200 is counted in the rate, not in the composition, as everywhere in the project)."""
+def group_composition(df, col, cats):
+    """Per value of column col (a socio-economic cluster, or a group from equal_groups): authorities, population,
+    weighted total rate (all valid records / population) with its 95% interval, and the composition: each character's
+    share of the group's classified records (the seven add up to 100%; the unclassified police group 1200 is counted
+    in the rate, not in the composition, as everywhere in the project). Also the range of col in the group."""
     rows = []
-    for ses, g in df.groupby("ses"):
+    for v, g in df.groupby(col):
         rec = g["offences"].sum()
         pop = g["population"].sum()
-        row = {"ses": int(ses), "n": int(len(g)), "population": int(pop), "records": int(rec), "rate": float(rec / pop * 1000),
+        row = {"group": int(v), "n": int(len(g)), "population": int(pop), "records": int(rec), "rate": float(rec / pop * 1000),
                "rate_ci": tuple(x * 1000 / pop for x in poisson_ci(int(rec))), "mean_rate": float(g["rate"].mean())}
         classified = sum(g["n_" + c].sum() for c in cats)
         row["unclassified"] = int(g["n_other"].sum())
         for c in cats:
             row["share_" + c] = float(g["n_" + c].sum() / classified * 100) if classified else float("nan")
         rows.append(row)
-    return pd.DataFrame(rows).sort_values("ses").reset_index(drop=True)
+    return pd.DataFrame(rows).sort_values("group").reset_index(drop=True)
+
+
+def ses_composition(df, cats):
+    """group_composition by the CBS socio-economic cluster (column ses)."""
+    return group_composition(df, "ses", cats).rename(columns={"group": "ses"})
+
+
+def equal_groups(values, n):
+    """Group number (0 = lowest) of each value in n groups of about equal size, by rank (so equal values never
+    leave a group empty), with the lowest and highest value in every group: (labels, [(low, high), ...])."""
+    v = pd.Series(values, dtype=float)
+    labels = pd.qcut(v.rank(method="first"), n, labels=False).astype(int)
+    ranges = [(float(v[labels == g].min()), float(v[labels == g].max())) for g in range(n)]
+    return labels, ranges
+
+
+def n_groups(n_authorities):
+    """How many equal groups a variable is cut into: five when there are at least 25 authorities (5 or more in each),
+    fewer for a narrow filter."""
+    return 5 if n_authorities >= 25 else 4 if n_authorities >= 16 else 3 if n_authorities >= 9 else 2
+
+
+def spearman(x, y):
+    """Spearman's rank correlation of two columns over the rows that have both: (rho, p, n)."""
+    d = pd.DataFrame({"x": x, "y": y}).dropna()
+    if len(d) < 3:
+        return float("nan"), float("nan"), int(len(d))
+    r = spearmanr(d["x"], d["y"])
+    return float(r.statistic), float(r.pvalue), int(len(d))
+
+
+def correlation_words(rho):
+    """Plain words for a correlation (|rho| under 0.1 / 0.3 / 0.5, the usual reading)."""
+    a = abs(rho)
+    return "כמעט אין קשר" if a < 0.1 else ("קשר חלש" if a < 0.3 else ("קשר בינוני" if a < 0.5 else "קשר חזק"))
 
 
 def box_stats(values):
@@ -140,7 +176,7 @@ def cluster_shares(df, cats):
 
 def cluster_profiles(df, labels, cats, cat_labels, k_info):
     """One row per cluster: authorities, members when it is tiny, defining traits (characters whose mean share is
-    furthest above the mean of all authorities), mean rate and density. Outliers ('tiny' or 'far') are listed."""
+    furthest above the mean of all authorities) and mean rate. Outliers ('tiny' or 'far') are listed."""
     d = df[df["key"].isin(labels)].copy()
     d["cluster"] = d["key"].map(labels)
     sh = cluster_shares(d, cats)
@@ -159,7 +195,6 @@ def cluster_profiles(df, labels, cats, cat_labels, k_info):
                      "low": " · ".join(f"{cat_labels[t[0]]} {t[1]:.0f}% (פי {t[2]:.1f})" for t in low[:2]),
                      "mean_shares": {cat: float(m["n_" + cat]) for cat in cats},
                      "rate": float(q2_rate(g).mean()), "weighted_rate": weighted_rate(g, "total", years=YEARS_Q2),
-                     "density": float(g["density"].dropna().mean()) if g["density"].notna().any() else None,
                      "tiny": len(g) < 3})
     return pd.DataFrame(rows), {"overall": {cat: float(overall["n_" + cat]) for cat in cats}}
 

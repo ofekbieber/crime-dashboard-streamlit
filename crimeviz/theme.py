@@ -1,5 +1,8 @@
 """The design language of the dashboard: colours with a fixed meaning (CATEGORY is the same in every chart), one
-type scale and one chart frame. Every categorical palette was checked for colour-blind separation."""
+type scale and one chart frame. Every colour does one job: identity (a hue per category, cluster or group, checked
+for colour-blind separation), order (one hue from light to dark: quartiles, survey levels, years) or magnitude (one
+hue from near-white to dark: the heatmap). Checked with the dataviz palette validator (21.12.2026): the categorical
+sets pass on all pairs (scatter and map), the ramps pass the ordinal checks (monotone, light end >= 2:1)."""
 FONT = "'IBM Plex Sans Hebrew', 'Heebo', 'Segoe UI', Arial, sans-serif"
 FONT_DISPLAY = "'Frank Ruhl Libre', 'David Libre', 'Times New Roman', serif"
 
@@ -11,25 +14,28 @@ EVENT = "#5b45c6"
 
 CATEGORY = {"security": "#2a78d6", "property": "#eb6834", "violence": "#1baf7a", "life": "#eda100",
             "order": "#e87ba4", "enforce": "#008300", "fraud": "#6250d6", "other": "#8b95a3"}
-YEAR = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"]
-LEVEL = ["#d1495b", "#eda100", "#1b9e8f"]              # low, middle, high
+# order: light to dark, so the colour itself says which comes first (one hue, except the map quartiles below)
+YEAR = ["#3abdbd", "#09a0a0", "#0a8282", "#026565", "#034a4a"]   # Q3 years, teal (red and blue are above / below there)
+LEVEL = ["#92a6c1", "#60738c", "#32445a"]              # survey level low, middle, high: slate, apart from the category hues
 DIV_NEG, DIV_MID, DIV_POS = "#2b6cb0", "#eef0f2", "#c53030"   # Q3 similarity: blue = weak, red = strong
-CLUSTER = ["#2a78d6", "#d95926", "#199e70", "#9085e9", "#c98500", "#d55181"]
-SOCIO_GROUP = ["#0b6e78", "#e3b23c", "#6b2d5c", "#5b8fa8", "#b03a2e", "#9e9d24"]   # Q2 socio-economic groups, unlike CLUSTER
-QUARTILE = ["#1baf7a", "#eda100", "#e05a47", "#8e3b8f"]   # quartiles of a rate, low to high
-HEAT = ["#fff7e6", "#fde0a8", "#f8b45c", "#ec7b3d", "#d1495b", "#8e2c5a"]   # magnitude in a heatmap: light cream to dark wine
+# identity: six hues that stay apart on every pair (map and scatter, where any two points can be neighbours)
+CLUSTER = ["#2a78d6", "#d95926", "#199e70", "#8e3b8f", "#f2a600", "#ee7fac"]
+# the socio-economic groups take the same six from the fourth, so up to K=3 no group shares a hue with a crime cluster
+SOCIO_GROUP = CLUSTER[3:] + CLUSTER[:3]
+# quartiles of the crime rate, low to high: amber, red, wine, deep purple. Each step darker than the one before (the
+# order), and the hue moves too, so any two quartiles stay apart on the map (all pairs: normal vision 17, colour-blind 10)
+QUARTILE = ["#da950b", "#ce4d2d", "#9a1a5d", "#53016c"]
+HEAT = ["#eff6fe", "#c5d6ec", "#a3b3c8", "#7b8b9f", "#536274", "#2e3c4d"]   # heatmap, 0-100%: slate, near-white (0) to dark
+SINGLE = "#2a78d6"   # one series (the boxes by district: the axis already names each district)
 DISTRICT_ORDER = ["ירושלים", "הצפון", "חיפה", "המרכז", "תל אביב", "הדרום", "אזור יהודה והשומרון"]
-DISTRICT = ["#2a78d6", "#eb6834", "#1baf7a", "#b8336a", "#eda100", "#6250d6", "#0f9fb5"]   # same order
 MAP_SEA, MAP_LAND, MAP_NEIGHBOUR, MAP_BORDER = "#dbe8f2", "#efe8d8", "#f6f4ef", "#9aa4b1"
 
 
 def year_color(year, years):
-    return YEAR[sorted(years).index(year) % len(YEAR)]
-
-
-def district_color(name):
-    """A fixed colour per district, whatever the filter or the order of the boxes (colour follows the entity)."""
-    return DISTRICT[DISTRICT_ORDER.index(name) % len(DISTRICT)] if name in DISTRICT_ORDER else MUTED
+    """The year's step on the YEAR ramp: the first year lightest, the last darkest, however many years there are."""
+    ys = sorted(years)
+    i = ys.index(year)
+    return YEAR[round(i * (len(YEAR) - 1) / (len(ys) - 1)) if len(ys) > 1 else len(YEAR) - 1]
 
 
 def cluster_color(k):
@@ -77,6 +83,12 @@ def axis(title=None, **extra):
 # LRI ... PDI isolates a number as left-to-right inside Hebrew; RLI ... PDI gives a chart label a right-to-left base.
 def ltr(text):
     return "\u2066" + str(text) + "\u2069"
+
+
+def stat(text):
+    """A statistic such as "ρ = 0.17" or "Cramér's V = 0.40": left to right, and kept on one line (no-break spaces),
+    so a narrow screen never leaves "ρ =" at the end of one line and the number on the next."""
+    return ltr(str(text).replace(" ", "\u00a0"))
 
 
 def rtl(text):

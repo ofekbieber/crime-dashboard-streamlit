@@ -70,6 +70,8 @@ def test_level_rates_and_sankey_conserve():
     assert not any(n["kind"] == "cat" and n["id"] == "other" for n in nodes)
     # the weighted rates of 2024, by sense of safety: low 49.5, middle 33.8, high 45.4 (all records)
     assert [round(l["rate_total"], 1) for l in lv] == [49.5, 33.8, 45.4]
+    # and each level's own rate is written next to its name, since the widths are shares of all the records
+    assert tr["node"]["label"][:3] == ["x: נמוכה · 49.5", "x: בינונית · 33.8", "x: גבוהה · 45.4"]
 
 
 def test_ses_composition_adds_up_and_weights_by_population():
@@ -112,13 +114,29 @@ def test_basemap_and_map_background():
     assert fig["layout"]["map"]["style"] == "white-bg" and len(fig["layout"]["map"]["layers"]) == 5 + len(C2.tile_layers())
 
 
-def test_district_colours_are_fixed_per_district():
-    """Each district keeps its colour whatever the filter or the order of the boxes (colour follows the entity)."""
+def test_district_boxes_share_one_colour_and_the_axis_names_them():
+    """The axis names each district, so a hue per box would only add noise: one colour for all, the order by median."""
     d24 = q1[q1["year"] == 2024]
-    full = {t["name"]: t["marker"]["color"] for t in C1.box_by_district(d24)["data"]}
-    part = {t["name"]: t["marker"]["color"] for t in C1.box_by_district(d24[d24["district"].isin(["הדרום", "חיפה"])])["data"]}
-    assert len(set(full.values())) == len(full) == 7 and all(full[k] == v for k, v in part.items())
-    assert set(full) == set(T.DISTRICT_ORDER)
+    fig = C1.box_by_district(d24)
+    assert {t["marker"]["color"] for t in fig["data"]} == {T.SINGLE}
+    assert {t["name"] for t in fig["data"]} == set(T.DISTRICT_ORDER)
+    med = [d24.loc[d24["district"] == t["name"], "rate"].median() for t in fig["data"]]
+    assert med == sorted(med, reverse=True)
+
+
+def test_ordered_colours_go_from_light_to_dark():
+    """Quartiles, survey levels, years and the heatmap: the colour shows the order (each step darker)."""
+    def lum(h):
+        h = h.lstrip("#")
+        c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        c = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    for ramp in (T.QUARTILE, T.LEVEL, T.YEAR, T.HEAT):
+        L = [lum(c) for c in ramp]
+        assert L == sorted(L, reverse=True), ramp
+    years = [2021, 2022, 2023, 2024, 2025]
+    assert [T.year_color(y, years) for y in years] == T.YEAR
+    assert T.year_color(2021, years[:2]) == T.YEAR[0] and T.year_color(2022, years[:2]) == T.YEAR[-1]
 
 
 def test_map_quartiles_and_clusters_cover_every_authority():
@@ -179,7 +197,7 @@ def test_bubble_axes_quarter_range_and_composition_labels():
     comp = Mx.ses_composition(q1[q1["year"] == 2024], CATS)
     top = C1.ses_composition(comp, CATS, LAB)["data"][0]
     assert top["text"] == [str(n) for n in comp["n"]]
-    assert all(cd[0] == ("רשות אחת" if n == 1 else f"{n} רשויות") for cd, n in zip(top["customdata"], comp["n"]))
+    assert all(cd[1] == ("רשות אחת" if n == 1 else f"{n} רשויות") for cd, n in zip(top["customdata"], comp["n"]))
 
 
 def test_cluster_chart_marks_the_selected_authorities_and_fades_the_rest():
@@ -203,3 +221,49 @@ def test_crosstab_rows_are_percent_and_heatmap_shows_them():
     fig = C2.crosstab_heatmap(ct, lambda c: "אבגדהו"[int(c) - 1])
     assert np.allclose(np.array(fig["data"][0]["z"]).sum(axis=1), 100, atol=0.2)
     assert [x.split(" (")[0] for x in fig["data"][0]["x"]] == ["קבוצה א", "קבוצה ב", "קבוצה ג"]
+
+
+def test_equal_groups_and_their_weighted_rates():
+    """Part ב of question 1 with wage, unemployment or education: five groups of about the same number of
+    authorities, ordered by the variable, each with its weighted rate computed from its own records and residents."""
+    d = q1[q1["year"] == 2024].reset_index(drop=True)
+    labels, ranges = Mx.equal_groups(d["wage"], 5)
+    sizes = labels.value_counts().sort_index().tolist()
+    assert sum(sizes) == len(d) and max(sizes) - min(sizes) <= 1
+    assert all(ranges[i][1] <= ranges[i + 1][0] for i in range(4))           # ordered, no overlap
+    d["grp"] = labels
+    comp = Mx.group_composition(d, "grp", CATS)
+    for _, r in comp.iterrows():
+        g = d[d["grp"] == r["group"]]
+        assert r["rate"] == pytest.approx(g["offences"].sum() / g["population"].sum() * 1000)
+    assert Mx.group_composition(d, "ses", CATS).drop(columns="group").equals(Mx.ses_composition(d, CATS).drop(columns="ses"))
+    assert [Mx.n_groups(n) for n in (255, 25, 24, 16, 9, 8)] == [5, 5, 4, 4, 3, 2]
+
+
+def test_spearman_matches_scipy_on_the_rows_that_have_both():
+    from scipy.stats import spearmanr
+    d = q1[q1["year"] == 2024]
+    rho, p, n = Mx.spearman(d["wage"], d["rate"])
+    assert n == len(d) == 257 and rho == pytest.approx(spearmanr(d["wage"], d["rate"]).statistic)
+    assert round(rho, 2) == -0.30 and Mx.correlation_words(rho) == "קשר חלש"
+    x = d["wage"].copy()
+    x.iloc[:7] = float("nan")
+    assert Mx.spearman(x, d["rate"])[2] == 250
+
+
+def test_quartile_colours_stay_apart_on_the_map():
+    """Ordered (each quartile darker) and far enough apart that any two read as different on the map: OKLab distance
+    x100 at least 15 for every pair (the validator's floor for full colour vision; the single red ramp was 12)."""
+    import itertools
+    def oklab(h):
+        c = [int(h.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        r, g, b = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        l, m, s = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+                   0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+        l, m, s = l ** (1 / 3), m ** (1 / 3), s ** (1 / 3)
+        return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+    L = [oklab(c)[0] for c in T.QUARTILE]
+    assert L == sorted(L, reverse=True)
+    dist = [100 * sum((a - b) ** 2 for a, b in zip(oklab(x), oklab(y))) ** 0.5 for x, y in itertools.combinations(T.QUARTILE, 2)]
+    assert min(dist) >= 15

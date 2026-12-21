@@ -5,7 +5,9 @@ import re
 
 LRI, RLI, PDI = "⁦", "⁧", "⁩"
 HEB = re.compile(r"[֐-׿]")
-NUM = r"[+\-−±×]?\d[\d,]*(?:\.\d+)?%?"
+# a comma only as a thousands separator (1,234): "2021–2025, 7 סוגים" must not take the comma into the left-to-right
+# piece, or it shows on the wrong side of the range ("ב-,2021–2025")
+NUM = r"[+\-−±×]?\d+(?:,\d{3})*(?!\d)(?:\.\d+)?%?"
 PH = r"%\{[^}]+\}"
 _PIECES = [
     rf"(?<!{LRI}){LRI}[^{LRI}{RLI}{PDI}]*{PDI}\s*[–\-…]\s*{LRI}[^{LRI}{RLI}{PDI}]*{PDI}",   # two isolated numbers as a range: one piece
@@ -14,7 +16,7 @@ _PIECES = [
     rf"Q\d(?: \d{{4}})?(?:\s?[–\-]\s?Q\d(?: \d{{4}})?)?",         # Q4 2023, Q1–Q3, Q1 2024–Q3 2024
     rf"(?<![\w.]){NUM}\s*[–\-…]\s*{NUM}",                        # 19.0–25.3, 2022–2024, −5% … +8%
     r"(?<![\w])'\d{2}(?:\s?[–\-]\s?'\d{2})?",                    # '21, '21–'23
-    rf"(?<![\w.,])[+\-−±×]\d[\d,]*(?:\.\d+)?%?",                 # −12%, +0.4, ×2.9
+    rf"(?<![\w.,])[+\-−±×]\d+(?:,\d{{3}})*(?!\d)(?:\.\d+)?%?",       # −12%, +0.4, ×2.9, +1,234
     r"%\{[^}:]+:[^}]+\}",                                        # a formatted tooltip number: %{y:.1f}
 ]
 _RX = re.compile("|".join(f"(?:{p})" for p in _PIECES))

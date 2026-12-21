@@ -10,9 +10,13 @@ def rgba(hex_color, alpha):
     return f"rgba({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)},{alpha})"
 
 
+DISTRICT_NODE = "#cdd3db"
+
+
 def sankey(levels, flows, cats, labels, var_label):
-    """Survey level -> CBS district -> offence character (metrics.sankey_flows has the formulas). Level flows in the level's colour, character flows in the character's colour; district nodes in a
-    neutral grey, because every vivid hue already stands for a level or a character in this chart."""
+    """Survey level -> CBS district -> offence character (metrics.sankey_flows has the formulas). Level flows in the
+    level's step of one slate ramp (light = low sense of safety, dark = high), character flows in the character's
+    colour; district nodes light grey. Each level's own weighted rate is written next to its name."""
     nodes, links = flows["nodes"], flows["links"]
     by_level = {lv["level"]: lv for lv in levels}
     inflow = [0.0] * len(nodes)
@@ -22,7 +26,9 @@ def sankey(levels, flows, cats, labels, var_label):
     for i, n in enumerate(nodes):
         if n["kind"] == "level":
             lv = by_level[n["id"]]
-            node_labels.append(f"{var_label}: {lv['label']}")
+            # the level's own rate next to its name: the width is its share of all the records, so a level with many
+            # residents is wide even where its rate is the lowest
+            node_labels.append(f"{var_label}: {lv['label']} · {lv['rate_total']:.1f}")
             node_colors.append(T.LEVEL[n["id"]])
             tips.append(f"<b>{var_label}: {lv['label']}</b>"
                         f"<br>שיעור הרמה: {lv['rate_total']:.1f} רשומות לכל 1,000 תושבים"
@@ -30,7 +36,7 @@ def sankey(levels, flows, cats, labels, var_label):
         elif n["kind"] == "district":
             cities = sorted({c for l in links if l.get("district") == n["id"] and "cities" in l for c in l["cities"]})
             node_labels.append(f"מחוז {n['id']}")
-            node_colors.append(T.MAP_BORDER)   # neutral: in this chart the hues already mean levels and characters
+            node_colors.append(DISTRICT_NODE)   # neutral and light: the hues already mean levels (slate) and characters
             tips.append(f"<b>מחוז {n['id']}</b><br>רוחב בתרשים: {inflow[i]:.1f}<br>{'עיר אחת' if len(cities) == 1 else f'{len(cities)} ערים'}: {', '.join(cities)}")
         else:
             node_labels.append(labels[n["id"]])
@@ -54,10 +60,13 @@ def sankey(levels, flows, cats, labels, var_label):
     return {"data": [trace], "layout": T.base_layout(600, margin={"l": 16, "r": 16, "t": 16, "b": 16})}
 
 
-def ses_composition(comp, cats, labels):
-    """Two panels on one x axis: above, the weighted total rate of each socio-economic cluster with its 95% interval
-    and the number of authorities; below, the composition in % (adds up to 100)."""
-    x = [str(s) for s in comp["ses"]]
+def ses_composition(comp, cats, labels, x_title="אשכול חברתי־כלכלי (1 = הנמוך ביותר), מדד 2021", ticks=None, heads=None):
+    """Two panels on one x axis: above, the weighted total rate of each group (a socio-economic cluster, or an equal
+    group of a variable) with its 95% interval and the number of authorities; below, the composition in % (adds up
+    to 100). ticks: the x label of each group (default: the cluster number); heads: the first tooltip line of each."""
+    key = "ses" if "ses" in comp else "group"
+    x = ticks or [str(s) for s in comp[key]]
+    heads = heads or [f"אשכול {t}" for t in x]
     n_texts = ["רשות אחת" if n == 1 else f"{n} רשויות" for n in comp["n"]]
     ci_lo = [r - lo for r, (lo, hi) in zip(comp["rate"], comp["rate_ci"])]
     ci_hi = [hi - r for r, (lo, hi) in zip(comp["rate"], comp["rate_ci"])]
@@ -65,16 +74,16 @@ def ses_composition(comp, cats, labels):
            "marker": {"size": 11, "color": T.INK}, "text": [str(n) for n in comp["n"]], "textposition": "top center",
            "textfont": {"size": 11, "color": T.INK3},
            "error_y": {"type": "data", "symmetric": False, "array": ci_hi, "arrayminus": ci_lo, "color": T.INK3, "thickness": 1.2, "width": 4},
-           "customdata": list(zip(n_texts, [f"{p:,}" for p in comp["population"]])),
-           "hovertemplate": "<br>".join(T.rtl(t) for t in ["<b>אשכול %{x}</b>", "שיעור משוקלל: %{y:.1f} לכל 1,000",
-                                                            "%{customdata[0]} · %{customdata[1]} תושבים"]) + "<extra></extra>"}
+           "customdata": [[h, n, f"{p:,}"] for h, n, p in zip(heads, n_texts, comp["population"])],
+           "hovertemplate": "<br>".join(T.rtl(t) for t in ["<b>%{customdata[0]}</b>", "שיעור משוקלל: %{y:.1f} לכל 1,000",
+                                                            "%{customdata[1]} · %{customdata[2]} תושבים"]) + "<extra></extra>"}
     bars = []
     for c in cats:
         bars.append({"type": "bar", "x": x, "y": comp["share_" + c].tolist(), "xaxis": "x", "yaxis": "y2", "name": labels[c],
-                     "marker": {"color": T.CATEGORY[c], "line": {"color": T.SURFACE, "width": 1}},
-                     "hovertemplate": T.rtl("<b>אשכול %{x}</b>") + "<br>" + T.rtl(labels[c] + ": %{y:.1f}% מהרשומות המסווגות") + "<extra></extra>"})
+                     "marker": {"color": T.CATEGORY[c], "line": {"color": T.SURFACE, "width": 1}}, "customdata": [[h] for h in heads],
+                     "hovertemplate": T.rtl("<b>%{customdata[0]}</b>") + "<br>" + T.rtl(labels[c] + ": %{y:.1f}% מהרשומות המסווגות") + "<extra></extra>"})
     lay = T.base_layout(560, barmode="stack", bargap=0.18,
-                        xaxis=T.axis("אשכול חברתי־כלכלי (1 = הנמוך ביותר), מדד 2021", anchor="y2", type="category"),
+                        xaxis=T.axis(x_title, anchor="y2", type="category"),
                         # room above the highest interval for the number of authorities
                         yaxis=T.axis("שיעור לכל 1,000", domain=[0.66, 1.0],
                                      range=[0, max([h + r for h, r in zip(ci_hi, comp["rate"])] or [1]) * 1.3]),
@@ -89,13 +98,13 @@ def ses_composition(comp, cats, labels):
 
 
 def box_by_district(df, y_label="רשומות עבירה לכל 1,000 תושבים"):
-    """Distribution of the rate in each CBS district (one box per district, every authority as a point). Each district
-    has its own colour (theme.DISTRICT, fixed per district); the boxes are ordered by median."""
+    """Distribution of the rate in each CBS district (one box per district, every authority as a point), ordered by
+    median. One colour for all: the axis already names each district, so a hue per box would only add noise."""
     order = df.groupby("district")["rate"].median().sort_values(ascending=False).index.tolist()
     traces = []
     for dname in order:
         g = df[df["district"] == dname]
-        col = T.district_color(dname)
+        col = T.SINGLE
         traces.append({"type": "box", "name": dname, "y": g["rate"].tolist(), "boxpoints": "all", "jitter": 0.45, "pointpos": 0,
                        "marker": {"size": 5, "color": col, "opacity": 0.7}, "line": {"color": col, "width": 1.6},
                        "fillcolor": rgba(col, 0.22), "quartilemethod": "linear",

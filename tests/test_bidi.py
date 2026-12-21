@@ -93,3 +93,11 @@ def test_mixed_category_labels_get_a_right_to_left_tick_text():
     assert xa["tickvals"] == ["אשכול 1 (n=3)", "אשכול 2 (n=4)"] and xa["ticktext"][0] == RLI + "אשכול 1 (n=3)" + PDI
     assert "yaxis" not in out["layout"]                       # Hebrew-only labels read correctly as they are
     assert out["data"][0]["x"] == fig["data"][0]["x"]          # the category values (positions) are unchanged
+
+
+def test_a_comma_after_a_number_stays_outside_its_piece():
+    """"ב-2021–2025, 7 סוגים" showed as "ב-,2021–2025": the comma went into the left-to-right piece."""
+    assert bidi.html("ב-2021–2025, 7 סוגי עבירה") == "ב-" + LRI + "2021–2025" + PDI + ", 7 סוגי עבירה"
+    assert bidi.html("תיקים, 2021–2025, לפי רבעון") == "תיקים, " + LRI + "2021–2025" + PDI + ", לפי רבעון"
+    assert bidi.html("שינוי: +1,234, ועוד") == "שינוי: " + LRI + "+1,234" + PDI + ", ועוד"     # thousands separators stay inside
+    assert LRI + "1,470,125–1,500,000" + PDI in bidi.html("בין 1,470,125–1,500,000, בערך")
