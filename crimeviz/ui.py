@@ -95,6 +95,114 @@ def chart(fig, key=None, select=False, on_select="rerun"):
                            on_select=on_select, selection_mode=("points", "box", "lasso"))
 
 
+# Streamlit does not send back a click on a Sankey band or on a point of the map. This small component draws nothing: it
+# listens to the clicks of the chart with the given key and sends back which band or point was clicked ("" = an empty
+# place in the chart, not a drag). It looks for the chart again all the time, as Streamlit may draw it anew.
+_CLICK_JS = """
+export default function(component) {
+  const { data, setTriggerValue } = component;
+  let last = 0, down = null;
+  const find = () => document.querySelector('.st-key-' + data.chart + ' .js-plotly-plot');
+  const onClick = (e) => {
+    const p = e && e.points && e.points[0];
+    if (!p) return;
+    last = Date.now();
+    const band = p.source !== undefined && p.target !== undefined;
+    if (data.names) {
+      const cd = p.customdata;
+      if (cd) setTriggerValue('pick', String(Array.isArray(cd) ? cd[0] : cd));
+      return;
+    }
+    if (data.bands && !band) return;
+    setTriggerValue('pick', String(p.pointNumber !== undefined ? p.pointNumber : p.index));
+  };
+  // Streamlit builds the map anew after every choice: keep its zoom and position, and give them back to the new one
+  const views = window.__cvViews = window.__cvViews || {}, place = data.chart.replace(/_\\d+$/, '');
+  let seen = null, target = null, until = 0;
+  const keepView = (g) => {
+    const sub = g && g._fullLayout && g._fullLayout.map && g._fullLayout.map._subplot, map = sub && sub.map;
+    if (!map) return;
+    if (map !== seen) { seen = map; target = views[place]; until = Date.now() + 1500; }
+    // while it loads, the new map sets its own place once more, so hold the old one for a moment (unless it is touched)
+    if (target && Date.now() < until) { map.jumpTo(target); return; }
+    const c = map.getCenter();
+    views[place] = { center: [c.lng, c.lat], zoom: map.getZoom() };
+  };
+  const attach = () => {
+    const g = find();
+    if (data.names) keepView(g);
+    if (!g || !g.on || !g._ev || g._cvEv === g._ev && g._cvOwner === onClick) return;
+    if (g._cvOwner && g.removeListener) g.removeListener('plotly_click', g._cvOwner);
+    g.on('plotly_click', onClick);
+    g._cvEv = g._ev; g._cvOwner = onClick;
+  };
+  const press = (e) => { down = [e.clientX, e.clientY]; until = 0; };
+  const wheel = () => { until = 0; };
+  const release = (e) => {
+    if (data.names) return;                 // a click on an empty place of the map changes nothing
+    const g = find(), t = e.target;
+    if (!g || !down || !t.closest || !g.contains(t) && !t.closest('.dragcover')) return;
+    if (t.closest('.modebar, .legend, .sankey-node, .annotation')) return;
+    const r = g.getBoundingClientRect();
+    const inside = e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
+    if (!inside || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+    setTimeout(() => { if (Date.now() - last > 600) setTriggerValue('pick', ''); }, 350);
+  };
+  attach();
+  const timer = setInterval(attach, 250);
+  document.addEventListener('pointerdown', press, true);
+  document.addEventListener('wheel', wheel, true);
+  document.addEventListener('pointerup', release, true);
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener('pointerdown', press, true);
+    document.removeEventListener('wheel', wheel, true);
+    document.removeEventListener('pointerup', release, true);
+  };
+}
+"""
+
+
+def clicks(chart_key, state_key, bands=False):
+    """Call after chart(): a click on the chart with this key puts the number of the clicked link (bands=True) or
+    point in st.session_state[state_key]; a second click on it, or a click on an empty place, removes it."""
+    comp = f"{chart_key}_clicks"
+
+    def picked():
+        value = st.session_state[comp].pick
+        if value is None:
+            return
+        new = int(value) if value != "" else None
+        st.session_state[state_key] = None if new == st.session_state.get(state_key) else new
+    st.components.v2.component("chart_clicks", js=_CLICK_JS)(key=comp, data={"chart": chart_key, "bands": bands, "names": False}, height=1, on_pick_change=picked)
+
+
+def name_clicks(chart_key, on_name):
+    """Call after chart(): a click on a point of the chart with this key calls on_name with the point's name (its first
+    customdata value), before the page runs again."""
+    comp = f"{chart_key}_clicks"
+
+    def picked():
+        value = st.session_state[comp].pick
+        if value:
+            on_name(_plain(value))
+    st.components.v2.component("chart_clicks", js=_CLICK_JS)(key=comp, data={"chart": chart_key, "bands": False, "names": True}, height=1,
+                                                             on_pick_change=picked)
+
+
+def _plain(name):
+    """A name that went through bidi.figure, without its invisible direction marks."""
+    return name.translate({c: None for c in (0x200E, 0x200F, 0x2066, 0x2067, 0x2068, 0x2069)}).strip()
+
+
+def axis_cards(items):
+    """What each axis shows, in cards above a chart. items: [(arrow, axis name, what it shows, [(side, meaning)])]."""
+    cards = "".join(f'<div class="cv-axis"><span class="cv-axis-arrow">{arrow}</span><div><b>{bidi.html(html.escape(name))}</b>'
+                    f'<p>{bidi.html(html.escape(what))}</p><p>' + " · ".join(f"<strong>{side}</strong> = {bidi.html(html.escape(m))}" for side, m in sides)
+                    + "</p></div></div>" for arrow, name, what, sides in items)
+    st.markdown(f'<div class="cv-axes">{cards}</div>', unsafe_allow_html=True)
+
+
 def selected_names(key):
     """Names of the authorities selected in a chart (each point carries its name as customdata[0])."""
     ev = st.session_state.get(key) or {}
@@ -104,8 +212,7 @@ def selected_names(key):
         cd = p.get("customdata")
         name = cd[0] if isinstance(cd, (list, tuple)) and cd else cd
         if isinstance(name, str):
-            # the chart text went through bidi.figure: drop its invisible direction marks to get the plain name back
-            out.add(name.translate({c: None for c in (0x200E, 0x200F, 0x2066, 0x2067, 0x2068, 0x2069)}).strip())
+            out.add(_plain(name))
     return out
 
 
@@ -146,7 +253,7 @@ def keep(*keys):
 
 
 def cluster_k(where, key):
-    """The number of crime clusters. One value for the whole dashboard (part ד of question 1 and the map of
+    """The number of crime clusters. One value for the whole dashboard (part ג of question 1 and the map of
     question 2): each page has its own radio, which starts from the last value chosen on either page."""
     if key not in st.session_state:
         st.session_state[key] = st.session_state.get("cluster_k", 3)

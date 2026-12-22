@@ -249,11 +249,13 @@ def bubbles(items, frame, quad_labels, x_title, y_title, cat_labels, max_size, n
         {"type": "line", "x0": 1, "x1": 1, "y0": lo_y, "y1": hi_y, "line": {"color": T.AXIS, "width": 1}},
         {"type": "line", "x0": lo_x, "x1": hi_x, "y0": 1, "y1": 1, "line": {"color": T.AXIS, "width": 1}},
     ]
-    ann = [{"x": math.log10(hi_x), "y": math.log10(hi_y), "xref": "x", "yref": "y", "text": quad_labels[0], "showarrow": False, "xanchor": "right", "yanchor": "top", "font": {"size": 11, "color": T.INK3}},
-           {"x": math.log10(hi_x), "y": math.log10(lo_y), "xref": "x", "yref": "y", "text": quad_labels[1], "showarrow": False, "xanchor": "right", "yanchor": "bottom", "font": {"size": 11, "color": T.INK3}},
-           {"x": math.log10(lo_x), "y": math.log10(lo_y), "xref": "x", "yref": "y", "text": quad_labels[2], "showarrow": False, "xanchor": "left", "yanchor": "bottom", "font": {"size": 11, "color": T.INK3}},
-           {"x": math.log10(lo_x), "y": math.log10(hi_y), "xref": "x", "yref": "y", "text": quad_labels[3], "showarrow": False, "xanchor": "left", "yanchor": "top", "font": {"size": 11, "color": T.INK3}}]
+    ann = [{"x": math.log10(hi_x), "y": math.log10(hi_y), "xref": "x", "yref": "y", "text": f"<b>{quad_labels[0]}</b>", "showarrow": False, "xanchor": "right", "yanchor": "top", "font": {"size": 14, "color": T.INK2}},
+           {"x": math.log10(hi_x), "y": math.log10(lo_y), "xref": "x", "yref": "y", "text": f"<b>{quad_labels[1]}</b>", "showarrow": False, "xanchor": "right", "yanchor": "bottom", "font": {"size": 14, "color": T.INK2}},
+           {"x": math.log10(lo_x), "y": math.log10(lo_y), "xref": "x", "yref": "y", "text": f"<b>{quad_labels[2]}</b>", "showarrow": False, "xanchor": "left", "yanchor": "bottom", "font": {"size": 14, "color": T.INK2}},
+           {"x": math.log10(lo_x), "y": math.log10(hi_y), "xref": "x", "yref": "y", "text": f"<b>{quad_labels[3]}</b>", "showarrow": False, "xanchor": "left", "yanchor": "top", "font": {"size": 14, "color": T.INK2}}]
     lay = T.base_layout(600, xaxis=_ratio_axis(x_title, lo_x, hi_x), yaxis=_ratio_axis(y_title, lo_y, hi_y), shapes=shapes, annotations=ann)
+    for a in ("xaxis", "yaxis"):
+        lay[a]["title"] = {"text": f"<b>{lay[a]['title']['text']}</b>", "font": {"size": 15, "color": T.INK}}
     # the legend above the plot, clear of the corner labels
     lay["margin"] = dict(lay["margin"], t=64)
     lay["legend"] = dict(lay["legend"], y=1.06)

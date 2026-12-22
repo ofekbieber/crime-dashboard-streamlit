@@ -46,7 +46,8 @@ def tile_layers():
 
 def map_figure(df, color_by, highlight=(), labels=None, basemap=None):
     """Authorities on the map, coloured by quartile (column q, 0-3) or cluster (column cluster); size grows with the
-    square root of the population. highlight: names selected (search, or chosen in any linked chart), drawn with a dark halo."""
+    square root of the population. highlight: names selected (search, or clicked), drawn with a dark halo;
+    while any of them is on the map, all the other authorities fade."""
     traces = []
     size = lambda pop: (6 + 26 * np.sqrt(np.sqrt(pop) / np.sqrt(df["population"].max()))).round(1).tolist()
 
@@ -62,26 +63,27 @@ def map_figure(df, color_by, highlight=(), labels=None, basemap=None):
         traces.append({"type": "scattermap", "lat": hl["lat"].tolist(), "lon": hl["lon"].tolist(), "mode": "markers", "name": "רשויות שנבחרו",
                        "marker": {"size": [s + 10 for s in size(hl["population"])], "color": "#1d3557", "opacity": 0.9},
                        "customdata": [[n] for n in hl["name"]], "hoverinfo": "skip", "showlegend": True})
+    opacity = lambda g: 0.88 if not len(hl) else [1 if n in set(hl["name"]) else 0.2 for n in g["name"]]
     if color_by == "quartile":
         for q in range(4):
             g = df[df["q"] == q]
             cd, ht = hover(g)
             traces.append({"type": "scattermap", "lat": g["lat"].tolist(), "lon": g["lon"].tolist(), "mode": "markers", "name": QUARTILE_NAMES[q],
-                           "marker": {"size": size(g["population"]), "color": T.QUARTILE[q], "opacity": 0.88}, "customdata": cd, "hovertemplate": ht})
+                           "marker": {"size": size(g["population"]), "color": T.QUARTILE[q], "opacity": opacity(g)}, "customdata": cd, "hovertemplate": ht})
     else:
         for c in sorted(df["cluster"].dropna().unique()):
             g = df[df["cluster"] == c]
             cd, ht = hover(g)
             traces.append({"type": "scattermap", "lat": g["lat"].tolist(), "lon": g["lon"].tolist(), "mode": "markers",
                            "name": (labels or {}).get(int(c), f"אשכול פשיעה {int(c)}"),
-                           "marker": {"size": size(g["population"]), "color": T.cluster_color(c), "opacity": 0.88}, "customdata": cd, "hovertemplate": ht})
+                           "marker": {"size": size(g["population"]), "color": T.cluster_color(c), "opacity": opacity(g)}, "customdata": cd, "hovertemplate": ht})
     # framed on Israel, from Metula to Eilat, tall and narrow (two maps side by side); the legend over the sea
     lay = T.base_layout(MAP_HEIGHT, margin={"l": 0, "r": 0, "t": 8, "b": 0},
                         map={"style": MAP_STYLE, "layers": map_layers(basemap), "center": {"lat": 31.42, "lon": 34.95}, "zoom": 6.7},
                         legend={"orientation": "v", "yanchor": "top", "y": 0.99, "xanchor": "left", "x": 0.01, "bgcolor": "rgba(255,255,255,0.85)",
                                 "bordercolor": T.LINE, "borderwidth": 1, "font": {"size": 12}})
     lay.pop("xaxis"), lay.pop("yaxis")
-    lay["clickmode"] = "event+select"   # clicking an authority selects it (linked to the cluster charts)
+    lay["clickmode"] = "event"          # the page marks the clicked authority (ui.name_clicks), not Plotly
     return {"data": traces, "layout": lay}
 
 
@@ -102,18 +104,22 @@ def pca_scatter(points, labels_by_key, names, var, axis_words, cluster_names, ou
     sel = [k for k in keys if k in hl]
     if sel:
         traces.append({"type": "scatter", "mode": "markers+text" if len(sel) <= 12 else "markers", "x": [points[k][0] for k in sel],
-                       "y": [points[k][1] for k in sel], "name": "רשויות שנבחרו", "text": [names.get(k, k) for k in sel],
-                       "customdata": [[names.get(k, k)] for k in sel], "textposition": "bottom center", "textfont": {"size": 11, "color": T.INK},
+                       "y": [points[k][1] for k in sel], "name": "רשויות שנבחרו", "text": [f"<b>{names.get(k, k)}</b>" for k in sel],
+                       "customdata": [[names.get(k, k)] for k in sel], "textposition": "bottom center", "textfont": {"size": 15, "color": T.INK},
                        "marker": {"size": 15, "symbol": "diamond-open", "color": "#1d3557", "line": {"width": 2.5}}, "hoverinfo": "skip"})
     out = [k for k in keys if k in outliers]
     if out:
         traces.append({"type": "scatter", "mode": "markers+text", "x": [points[k][0] for k in out], "y": [points[k][1] for k in out],
-                       "name": "רשות חריגה", "text": [names.get(k, k) for k in out], "textposition": "top center", "textfont": {"size": 11, "color": T.INK},
+                       "name": "רשות חריגה", "text": [f"<b>{names.get(k, k)}</b>" for k in out], "textposition": "top center", "textfont": {"size": 15, "color": T.INK},
                        "marker": {"size": 16, "color": "rgba(0,0,0,0)", "line": {"color": T.INK, "width": 2}}, "hoverinfo": "skip"})
     # two-line axis titles, so they fit a phone screen
-    lay = T.base_layout(440, xaxis=T.axis(f"רכיב 1 ({var[0] * 100:.0f}% מהשונות)<br>{axis_words[0]}", zeroline=True, zerolinecolor=T.AXIS),
+    # with more than three clusters the legend takes more lines: the chart grows, so the points keep their room
+    lay = T.base_layout(440 + 24 * max(0, len({labels_by_key[k] for k in keys}) - 3), xaxis=T.axis(f"רכיב 1 ({var[0] * 100:.0f}% מהשונות)<br>{axis_words[0]}", zeroline=True, zerolinecolor=T.AXIS),
                         yaxis=T.axis(f"רכיב 2 ({var[1] * 100:.0f}% מהשונות)<br>{axis_words[1]}", zeroline=True, zerolinecolor=T.AXIS))
     lay["margin"] = dict(lay["margin"], l=max(lay["margin"].get("l", 0), 72), b=max(lay["margin"].get("b", 0), 72))
+    for a in ("xaxis", "yaxis"):
+        lay[a]["title"]["font"], lay[a]["tickfont"] = {"size": 14.5, "color": T.INK}, {"size": 13, "color": T.INK2}
+    lay["legend"] = dict(lay["legend"], font={"size": 14.5, "color": T.INK})
     lay["dragmode"] = "select"          # dragging a rectangle selects authorities (linked to the map and the other chart)
     return {"data": traces, "layout": lay}
 
@@ -124,14 +130,16 @@ def crosstab_heatmap(ct, group_name):
     counts, pct = ct["counts"], ct["row_pct"]
     rows = [f"אשכול פשיעה {r} (n={int(counts.loc[r].sum())})" for r in counts.index]
     cols = [f"קבוצה {group_name(c)} (n={int(counts[c].sum())})" for c in counts.columns]
-    text = [[f"{pct.iloc[i, j]:.0f}%<br>({int(counts.iloc[i, j])})" for j in range(counts.shape[1])] for i in range(counts.shape[0])]
+    text = [[f"<b>{pct.iloc[i, j]:.0f}%</b><br>({int(counts.iloc[i, j])})" for j in range(counts.shape[1])] for i in range(counts.shape[0])]
     trace = {"type": "heatmap", "z": pct.values.round(1).tolist(), "x": cols, "y": rows, "zmin": 0, "zmax": 100,
-             "colorscale": T.seq_scale(T.HEAT), "text": text, "texttemplate": "%{text}", "textfont": {"size": 13},
+             "colorscale": T.seq_scale(T.HEAT), "text": text, "texttemplate": "%{text}", "textfont": {"size": 18},
              "xgap": 3, "ygap": 3, "colorbar": {"title": {"text": "% מהשורה"}, "thickness": 12, "ticksuffix": "%"},
              "customdata": [[[r, group_name(c), int(counts.iloc[i, j])] for j, c in enumerate(counts.columns)] for i, r in enumerate(counts.index)],
              "hovertemplate": "<b>אשכול פשיעה %{customdata[0]} · קבוצה חברתית־כלכלית %{customdata[1]}</b>"
                               "<br>%{z:.1f}% מהרשויות באשכול<br>%{customdata[2]} רשויות<extra></extra>"}
-    lay = T.base_layout(80 + 70 * len(rows), xaxis=T.axis("קבוצה חברתית־כלכלית (הלמ״ס 2023)", side="bottom", gridcolor="rgba(0,0,0,0)"),
+    lay = T.base_layout(90 + 80 * len(rows), xaxis=T.axis("קבוצה חברתית־כלכלית (הלמ״ס 2023)", side="bottom", gridcolor="rgba(0,0,0,0)"),
                         yaxis=T.axis("אשכול הרכב העבירות", autorange="reversed", gridcolor="rgba(0,0,0,0)"))
+    for a in ("xaxis", "yaxis"):
+        lay[a]["title"]["font"], lay[a]["tickfont"] = {"size": 15, "color": T.INK}, {"size": 15, "color": T.INK}
     return {"data": [trace], "layout": lay}
 

@@ -43,35 +43,66 @@ def test_level_rates_and_sankey_conserve():
         assert l["rate_total"] == pytest.approx(g["offences"].sum() / g["population"].sum() * 1000)
         assert sum(l["rate_" + c] for c in CATS) == pytest.approx(l["rate_classified"])
         assert l["rate_classified"] + l["rate_other"] == pytest.approx(l["rate_total"])
-    # the Sankey (level -> district -> character): one denominator, the population of all
-    # the cities in the chart, so the flows add up: in = out at every district, and the level flows, the district
-    # flows and the character flows each add up to the classified rate of all the cities together
+    # the Sankey (level -> district -> character): every flow is over the population of its own level, so a level is as
+    # high as its rate, and what a level sends into a district is what leaves the district for that level
     fl = Mx.sankey_flows(Y, "safety", CATS, T.DISTRICT_ORDER)
-    P = S["population"].sum()
-    assert fl["population"] == P and fl["n_cities"] == 18
     nodes, links = fl["nodes"], fl["links"]
-    total = sum(S["n_" + c].sum() for c in CATS) / P * 1000
-    lvl = [l for l in links if "level" in l]
-    cat = [l for l in links if "cat" in l]
-    assert sum(l["value"] for l in lvl) == pytest.approx(total) and sum(l["value"] for l in cat) == pytest.approx(total)
-    for i, n in enumerate(nodes):
-        if n["kind"] == "district":
-            assert sum(l["value"] for l in links if l["target"] == i) == pytest.approx(sum(l["value"] for l in links if l["source"] == i))
-    for l in lvl:   # independent recount of one flow
+    assert fl["n_cities"] == 18
+    pop = {l["level"]: S[S["name"].isin(l["cities"])]["population"].sum() for l in lv}
+    left, right = [l for l in links if l["cat"] is None], [l for l in links if l["cat"]]
+    for l in lv:
+        for side in (left, right):
+            assert sum(x["value"] for x in side if x["level"] == l["level"]) == pytest.approx(l["rate_classified"])
+    for a in left:
+        assert a["value"] == pytest.approx(sum(b["value"] for b in right if (b["level"], b["district"]) == (a["level"], a["district"])))
+    for l in links:   # independent recount of every flow
         g = S[S["name"].isin(l["cities"])]
-        assert set(g["district"]) == {l["district"]} and l["value"] == pytest.approx(sum(g["n_" + c].sum() for c in CATS) / P * 1000)
-    for l in cat:
-        g = S[S["district"] == l["district"]]
-        assert l["value"] == pytest.approx(g["n_" + l["cat"]].sum() / P * 1000) and l["value"] > 0
-    assert sorted(c for l in lvl for c in l["cities"]) == sorted(S["name"])   # every city exactly once
-    fig = C1.sankey(lv, fl, CATS, LAB, "x")
-    tr = fig["data"][0]
+        n = sum(g["n_" + c].sum() for c in ([l["cat"]] if l["cat"] else CATS))
+        assert set(g["district"]) == {l["district"]} and l["records"] == n > 0 and l["value"] == pytest.approx(n / pop[l["level"]] * 1000)
+    assert sorted(c for l in left for c in l["cities"]) == sorted(S["name"])   # every city exactly once
+    tr = C1.sankey(lv, fl, LAB)["data"][0]
     assert tr["link"]["value"] == [l["value"] for l in links] and len(tr["node"]["label"]) == len(nodes)
     assert not any(n["kind"] == "cat" and n["id"] == "other" for n in nodes)
-    # the weighted rates of 2024, by sense of safety: low 49.5, middle 33.8, high 45.4 (all records)
+    # the weighted rates of 2024, by sense of safety: low 49.5, middle 33.8, high 45.4 (all records), next to the names
     assert [round(l["rate_total"], 1) for l in lv] == [49.5, 33.8, 45.4]
-    # and each level's own rate is written next to its name, since the widths are shares of all the records
-    assert tr["node"]["label"][:3] == ["x: נמוכה · 49.5", "x: בינונית · 33.8", "x: גבוהה · 45.4"]
+    names = [a["text"] for a in C1.sankey(lv, fl, LAB)["layout"]["annotations"]]
+    assert names[:3] == ["<b>נמוכה</b><br>49.5", "<b>בינונית</b><br>33.8", "<b>גבוהה</b><br>45.4"]
+
+
+def test_a_clicked_band_lights_its_whole_path():
+    Y = q1[q1["year"] == 2024]
+    lv, links = Mx.level_rates(Y, "safety", CATS), (fl := Mx.sankey_flows(Y, "safety", CATS, T.DISTRICT_ORDER))["links"]
+    lit = Mx.band_path(links, (0, "הדרום", None))              # from the left: on to every character, for that level only
+    on = [l for l, o in zip(links, lit) if o]
+    assert {(l["level"], l["district"]) for l in on} == {(0, "הדרום")} and {l["cat"] for l in on} == {None, *CATS}
+    lit2 = Mx.band_path(links, (1, "ירושלים", "security"))     # from the right: that character, and what enters the district
+    on = [l for l, o in zip(links, lit2) if o]
+    assert {l["district"] for l in on} == {"ירושלים"} and {l["cat"] for l in on} == {None, "security"} and {l["level"] for l in on} == {1, 2}
+    alpha = lambda f: [float(c.rsplit(",", 1)[1][:-1]) for c in f["data"][0]["link"]["color"]]
+    assert all((a > 0.8) == o for a, o in zip(alpha(C1.sankey(lv, fl, LAB, lit)), lit))
+    # the % under every character: its share of all the records of the district's survey cities
+    S = Y.dropna(subset=["safety"])
+    named = lambda fig: [a["text"] for a in fig["layout"]["annotations"]]
+    for x in S["district"].unique():
+        g, sh = S[S["district"] == x], Mx.district_shares(links, x)
+        tot = sum(g["n_" + c].sum() for c in CATS)
+        assert sum(sh.values()) == pytest.approx(100) and all(sh[c] == pytest.approx(g["n_" + c].sum() / tot * 100) for c in CATS)
+        assert {f"<b>{LAB[c]}</b><br>{sh[c]:.1f}%" for c in CATS} <= set(named(C1.sankey(lv, fl, LAB, lit, sh)))
+    assert {f"<b>{LAB[c]}</b>" for c in CATS} <= set(named(C1.sankey(lv, fl, LAB)))
+    # one colour per district, on both sides of it
+    hues = {}
+    for l, c in zip(links, C1.sankey(lv, fl, LAB)["data"][0]["link"]["color"]):
+        hues.setdefault(l["district"], set()).add(c.rsplit(",", 1)[0])
+    assert all(len(h) == 1 for h in hues.values()) and len({next(iter(h)) for h in hues.values()}) == len(hues)
+
+
+def test_a_clicked_group_keeps_its_colour_and_the_rest_fade():
+    comp = Mx.ses_composition(q1[q1["year"] == 2024], CATS)
+    fig = C1.ses_composition(comp, CATS, LAB, picked=3)
+    for t in fig["data"][1:]:
+        assert t["marker"]["opacity"] == [1 if i == 3 else 0.25 for i in range(len(comp))]
+    assert fig["layout"]["yaxis"]["title"]["text"].startswith("<b>שיעור פשיעה</b>")
+    assert all(t["marker"]["opacity"] == 1 for t in C1.ses_composition(comp, CATS, LAB)["data"][1:])
 
 
 def test_ses_composition_adds_up_and_weights_by_population():
@@ -85,12 +116,6 @@ def test_ses_composition_adds_up_and_weights_by_population():
     fig = C1.ses_composition(comp, CATS, LAB)
     bars = [t for t in fig["data"] if t["type"] == "bar"]
     assert np.allclose(np.sum([b["y"] for b in bars], axis=0), 100)
-
-
-def test_box_stats_match_numpy():
-    v = q1[q1["year"] == 2024]["rate"].values
-    b = Mx.box_stats(v)
-    assert b["median"] == pytest.approx(np.median(v)) and b["q1"] == pytest.approx(np.percentile(v, 25))
 
 
 def test_basemap_and_map_background():
@@ -115,12 +140,9 @@ def test_basemap_and_map_background():
 
 
 def test_district_colours_are_fixed_per_district():
-    """Each district keeps its own colour whatever the filter or the order of the boxes (colour follows the entity)."""
-    d24 = q1[q1["year"] == 2024]
-    full = {t["name"]: t["marker"]["color"] for t in C1.box_by_district(d24)["data"]}
-    part = {t["name"]: t["marker"]["color"] for t in C1.box_by_district(d24[d24["district"].isin(["הדרום", "חיפה"])])["data"]}
-    assert len(set(full.values())) == len(full) == 7 and all(full[k] == v for k, v in part.items())
-    assert set(full) == set(T.DISTRICT_ORDER) and all(full[d] == T.district_color(d) for d in full)
+    """Each district has one colour of its own (colour follows the entity)."""
+    assert len({T.district_color(d) for d in T.DISTRICT_ORDER}) == 7 == len(T.DISTRICT_ORDER)
+    assert set(q1["district"]) == set(T.DISTRICT_ORDER)
 
 
 def test_ordered_colours_go_from_light_to_dark():
@@ -266,3 +288,18 @@ def test_quartile_colours_stay_apart_on_the_map():
     assert L == sorted(L, reverse=True)
     dist = [100 * sum((a - b) ** 2 for a, b in zip(oklab(x), oklab(y))) ** 0.5 for x, y in itertools.combinations(T.QUARTILE, 2)]
     assert min(dist) >= 15
+
+
+def test_the_map_fades_everything_but_the_chosen_authorities():
+    M = q2[q2["lat"].notna()].copy()
+    M["rate"], M["q"] = Mx.q2_rate(M), Mx.quartiles(Mx.q2_rate(M))
+    M["cluster"] = M["key"].map({k: int(v) for k, v in CL["crime"]["by_k"]["3"]["labels"].items()})
+    for by in ("quartile", "cluster"):
+        seen = {}
+        for t in C2.map_figure(M, by, highlight={"חיפה", "אילת"})["data"]:
+            if t["name"] != "רשויות שנבחרו":
+                seen.update(zip([c[0] for c in t["customdata"]], t["marker"]["opacity"]))
+        assert len(seen) == len(M) and all(o == (1 if n in ("חיפה", "אילת") else 0.2) for n, o in seen.items())
+        # nothing chosen, or a chosen authority that the population filter hides: nothing fades
+        for names in ((), {"אין כזו"}):
+            assert all(t["marker"]["opacity"] == 0.88 for t in C2.map_figure(M, by, highlight=names)["data"])
