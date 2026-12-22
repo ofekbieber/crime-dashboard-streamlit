@@ -2,6 +2,7 @@
 every chart that shows categories; the unclassified police group 1200 is never drawn as a category of its own."""
 import json
 import os
+import re
 import sys
 
 import pandas as pd
@@ -62,14 +63,16 @@ def _category_traces(fig):
 
 
 def test_category_charts_show_exactly_the_seven():
+    from crimeviz import theme as T
     charts = _charts("views/q1_socioeconomic.py")
     comp = _category_traces(charts["q1_comp"])
     assert set(comp) == LABELS and len(comp) == 7
-    sk = charts["q1_sankey"]["data"][0]
-    n = len(sk["node"]["label"])
-    cat_nodes = [l for l in sk["node"]["label"] if l in LABELS]
-    assert set(cat_nodes) <= LABELS and len(cat_nodes) == len(set(cat_nodes)) and n == 3 + len([l for l in sk["node"]["label"] if l.startswith("מחוז ")]) + len(cat_nodes)
-    assert not any("מסווג" in l or l.startswith("אחר") for l in sk["node"]["label"])
+    sk = charts["q1_sankey"]                                    # the names are beside the nodes, one for each
+    n = len(sk["data"][0]["node"]["x"])
+    names = [re.sub(r"</?b>|[\u2066-\u2069]", "", a["text"]) for a in sk["layout"]["annotations"][:n]]
+    cat_nodes = [l for l in names if l in LABELS]
+    assert set(cat_nodes) == LABELS and len(cat_nodes) == 7 and n == 3 + len([l for l in names if l in T.DISTRICT_ORDER]) + 7
+    assert not any("מסווג" in l or l.startswith("אחר") for l in names)
 
 
 def test_residual_only_as_an_offence_type_in_question_3():

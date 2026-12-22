@@ -27,9 +27,9 @@ SOCIO_GROUP = CLUSTER[3:] + CLUSTER[:3]
 QUARTILE = ["#da950b", "#ce4d2d", "#9a1a5d", "#53016c"]
 HEAT = ["#eff6fe", "#c5d6ec", "#a3b3c8", "#7b8b9f", "#536274", "#2e3c4d"]   # heatmap, 0-100%: slate, near-white (0) to dark
 DISTRICT_ORDER = ["ירושלים", "הצפון", "חיפה", "המרכז", "תל אביב", "הדרום", "אזור יהודה והשומרון"]
-# a fixed colour per district, in DISTRICT_ORDER. The boxes are ordered by median, so any two districts can stand side
-# by side: the seven were chosen so every pair stays apart for full colour vision (OKLab distance x100 >= 15); for
-# colour-blind readers the closest pair is 7, which is why the axis also names every box
+# a fixed colour per district, in DISTRICT_ORDER (the bands of the Sankey). Any two districts can stand side by side:
+# the seven were chosen so every pair stays apart for full colour vision (OKLab distance x100 >= 15); for
+# colour-blind readers the closest pair is 7, which is why the chart also names every district
 DISTRICT = ["#2a78d6", "#9c6b30", "#1baf7a", "#b8336a", "#eda100", "#1f4e8c", "#ee7fac"]
 MAP_SEA, MAP_LAND, MAP_NEIGHBOUR, MAP_BORDER = "#dbe8f2", "#efe8d8", "#f6f4ef", "#9aa4b1"
 
@@ -42,7 +42,7 @@ def year_color(year, years):
 
 
 def district_color(name):
-    """The district's own colour, whatever the filter or the order of the boxes (colour follows the entity)."""
+    """The district's own colour, whatever the year (colour follows the entity)."""
     return DISTRICT[DISTRICT_ORDER.index(name)] if name in DISTRICT_ORDER else MUTED
 
 
@@ -152,6 +152,12 @@ h1, h2, h3 {{ font-family: {FONT_DISPLAY}; color: {INK}; letter-spacing: 0; }}
 .cv-tm-num {{ font-weight: 700; font-size: .95rem; }}
 .cv-tm-sub {{ font-size: .76rem; color: {INK3}; margin-bottom: -.7rem; }}
 .cv-note {{ color: {INK2}; font-size: .88rem; background: {WASH}; border-radius: 6px; padding: .45rem .75rem; margin: .3rem 0 .6rem; }}
+.cv-axes {{ display: flex; flex-wrap: wrap; gap: .7rem; margin: .4rem 0 .7rem; }}
+.cv-axis {{ flex: 1 1 320px; display: flex; align-items: center; gap: .8rem; background: {SURFACE}; border: 1.5px solid {EVENT}; border-radius: 10px; padding: .6rem 1rem; }}
+.cv-axis-arrow {{ font-size: 1.9rem; line-height: 1; color: {EVENT}; font-weight: 600; }}
+.cv-axis b {{ font-size: 1.1rem; color: {INK}; }}
+.cv-axis p {{ margin: .05rem 0 0; font-size: 1rem; color: {INK}; }}
+.cv-axis strong {{ color: {EVENT}; }}
 .cv-card {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 10px; padding: .8rem 1rem; height: 100%; }}
 .cv-card h4 {{ margin: 0 0 .3rem; font-size: 1rem; }}
 .cv-chip {{ display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-inline-end: .35rem; vertical-align: middle; }}

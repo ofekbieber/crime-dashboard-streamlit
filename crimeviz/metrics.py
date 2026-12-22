@@ -53,42 +53,68 @@ def level_rates(df, var, cats):
 
 
 def sankey_flows(df, var, cats, district_order=None):
-    """Survey level -> CBS district -> offence character. Valid widths for that shape need one denominator for every flow, because a district node
-    gathers cities from several levels and a character node gathers all districts. The denominator is the population
-    P of all the cities in the chart:
+    """Survey level -> CBS district -> offence character, normalised by level: every flow is divided by the population
+    of its own level, so a level is as high as its crime rate and levels with many residents are not wider for that.
 
-        flow  level L -> district d      = records (7 characters) of the cities in L and d / P x 1,000
-        flow  district d -> character c  = records of c in the cities of d / P x 1,000
-        node                             = what flows through it (in = out at every district)
+        flow  level L -> district d                     = records (7 characters) of the cities in L and d / population of L x 1,000
+        flow  district d -> character c, share of L     = records of c in the cities in L and d / population of L x 1,000
 
-    So every width is a share of the records of these cities on one scale (their sum = the classified rate of all of
-    them together), and flows add up. A width is not a level's own rate: those, each on its own population, are in the
-    tooltips and in the finding above the chart (level_rates). Bigger cities have wider flows, as their records are
-    more. Only flows with a positive value are returned.
+    The second kind is kept apart by level, so what enters a district from a level is what leaves it for that level (and
+    a level can be followed through the whole chart). A district or a character gathers flows with different
+    denominators, so its height is not its own rate: "rate" on a district node is, and is what the tooltip shows.
+    Only flows with a positive value are returned.
     Returns nodes (levels, districts, characters in this order) and links."""
     d = survey_levels(df, var)
-    P = float(d["population"].sum())
-    k = 1000.0 / P if P else 0.0
     d["classified"] = sum(d["n_" + c] for c in cats)
     present = sorted(d["district"].unique(), key=lambda x: (district_order or []).index(x) if x in (district_order or []) else 99)
-    nodes = [{"kind": "level", "id": lv} for lv in range(3)] + [{"kind": "district", "id": x} for x in present] + [{"kind": "cat", "id": c} for c in cats]
+    used = [c for c in cats if d["n_" + c].sum() > 0]
+    nodes = [{"kind": "level", "id": lv} for lv in range(3)]
+    for x in present:
+        g = d[d["district"] == x]
+        nodes.append({"kind": "district", "id": x, "cities": g.sort_values(var)["name"].tolist(), "rate": weighted_rate(g, "offences")})
+    nodes += [{"kind": "cat", "id": c, "rate": weighted_rate(d, "n_" + c)} for c in used]
     idx = {(n["kind"], n["id"]): i for i, n in enumerate(nodes)}
+    k = {lv: 1000.0 / d.loc[d["level"] == lv, "population"].sum() for lv in range(3)}
+    cell = {(lv, x): g for (lv, x), g in d.groupby(["level", "district"])}
     links = []
     for lv in range(3):
         for x in present:
-            g = d[(d["level"] == lv) & (d["district"] == x)]
-            v = float(g["classified"].sum()) * k
-            if v > 0:
-                links.append({"source": idx[("level", lv)], "target": idx[("district", x)], "value": v, "level": lv, "district": x,
-                              "cities": g.sort_values(var)["name"].tolist(), "records": int(g["classified"].sum())})
+            g = cell.get((lv, x))
+            if g is not None and g["classified"].sum() > 0:
+                links.append({"source": idx[("level", lv)], "target": idx[("district", x)], "value": float(g["classified"].sum() * k[lv]),
+                              "level": lv, "district": x, "cat": None, "cities": g.sort_values(var)["name"].tolist(),
+                              "records": int(g["classified"].sum())})
     for x in present:
-        g = d[d["district"] == x]
-        for c in cats:
-            v = float(g["n_" + c].sum()) * k
-            if v > 0:
-                links.append({"source": idx[("district", x)], "target": idx[("cat", c)], "value": v, "district": x, "cat": c,
-                              "records": int(g["n_" + c].sum())})
-    return {"nodes": nodes, "links": links, "population": int(P), "n_cities": int(len(d))}
+        for c in used:
+            for lv in range(3):
+                g = cell.get((lv, x))
+                if g is not None and g["n_" + c].sum() > 0:
+                    links.append({"source": idx[("district", x)], "target": idx[("cat", c)], "value": float(g["n_" + c].sum() * k[lv]),
+                                  "level": lv, "district": x, "cat": c, "cities": g.sort_values(var)["name"].tolist(),
+                                  "records": int(g["n_" + c].sum())})
+    return {"nodes": nodes, "links": links, "n_cities": int(len(d))}
+
+
+def band_path(links, band):
+    """The links on the path of a clicked band. band = (level, district, character or None). A band on the left lights
+    that level's way through the district to every character; a band on the right lights the whole flow of the
+    district to that character, and what enters the district."""
+    lv, x, c = band
+    if c is None:
+        return [l["level"] == lv and l["district"] == x for l in links]
+    return [l["district"] == x and l["cat"] in (None, c) for l in links]
+
+
+def district_shares(links, district):
+    """What the offences of a district (its cities in the survey) are made of: each character's % of all its records.
+    The seven add up to 100."""
+    n = {}
+    for l in links:
+        if l["cat"] and l["district"] == district:
+            n[l["cat"]] = n.get(l["cat"], 0) + l["records"]
+    total = sum(n.values())
+    return {k: v / total * 100 for k, v in n.items()}
+
 
 def group_composition(df, col, cats):
     """Per value of column col (a socio-economic cluster, or a group from equal_groups): authorities, population,
@@ -142,16 +168,6 @@ def correlation_words(rho):
     """Plain words for a correlation (|rho| under 0.1 / 0.3 / 0.5, the usual reading)."""
     a = abs(rho)
     return "כמעט אין קשר" if a < 0.1 else ("קשר חלש" if a < 0.3 else ("קשר בינוני" if a < 0.5 else "קשר חזק"))
-
-
-def box_stats(values):
-    """Quartiles with the linear method Plotly uses for box plots, for checking what the chart draws."""
-    v = np.sort(np.asarray(values, dtype=float))
-    q1, med, q3 = np.quantile(v, [0.25, 0.5, 0.75], method="linear")
-    iqr = q3 - q1
-    inside = v[(v >= q1 - 1.5 * iqr) & (v <= q3 + 1.5 * iqr)]
-    return {"q1": float(q1), "median": float(med), "q3": float(q3), "lower_fence": float(inside.min()), "upper_fence": float(inside.max()),
-            "outliers": v[(v < q1 - 1.5 * iqr) | (v > q3 + 1.5 * iqr)].tolist(), "n": int(len(v))}
 
 
 # ------------------------------------------------------------------ question 2

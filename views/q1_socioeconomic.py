@@ -27,11 +27,11 @@ pop_words = lambda v: "כל הרשויות" if v == 0 else f"לפחות {v:,} ת
 ui.header("שאלה 1 · חברה וכלכלה", "פשיעה ומאפיינים חברתיים־כלכליים",
           "האם המצב החברתי־כלכלי של רשות קשור לשיעור הפשיעה המדווחת ולהרכבה, ומה הקשר לתחושת הביטחון של התושבים?")
 
-# Each part has its own filter row with only the filters it uses (part א: the year; part ד: no year, as it counts
+# Each part has its own filter row with only the filters it uses (part א: the year; part ג: no year, as it counts
 # 2022-2024). The tabs keep state, so only the open part runs; a value chosen in one part stays in the others.
 ui.keep("q1_year", "q1_districts", "q1_minpop")
-tab_a, tab_b, tab_c, tab_d = st.tabs(["א · תחושת ביטחון ופשיעה", "ב · מצב כלכלי ופשיעה", "ג · פיזור לפי מחוז",
-                                      "ד · הרכב העבירות והמצב החברתי־כלכלי"], key="q1_part", on_change="rerun")
+tab_a, tab_b, tab_c = st.tabs(["א · תחושת ביטחון ופשיעה", "ב · מצב כלכלי ופשיעה", "ג · הרכב העבירות והמצב החברתי־כלכלי"],
+                              key="q1_part", on_change="rerun")
 
 
 def year_rows(year, districts=None, min_pop=0):
@@ -45,6 +45,23 @@ def year_rows(year, districts=None, min_pop=0):
 
 
 # ---------------------------------------------------------------- A: sense of safety
+def band_cities(S, band, levels):
+    """The chart that opens under the Sankey: the rate in every survey city, with the cities of the clicked band marked.
+    A band of a character shows the rate of that character, and marks all the survey cities of the district."""
+    x, c = band["district"], band["cat"]
+    if c is None:
+        what, col, cities = "שיעור הפשיעה", "offences", band["cities"]
+        who = f"הערים ברמה ה{levels[band['level']]['label']} במחוז {x}"
+    else:
+        what, col, cities = f"שיעור העבירות בקטגוריה {LAB[c]}", "n_" + c, S.loc[S["district"] == x, "name"].tolist()
+        who = f"הערים במחוז {x}"
+    B = S.assign(shown=S[col] / S["population"] * 1000)
+    ui.md_at(st, f"#### {what} בכל {len(B)} הערים בסקר")
+    ui.md_at(st, f'{ui.chip(T.district_color(x))}{who}: <b>{", ".join(cities)}</b>', unsafe_allow_html=True)
+    ui.chart(C.city_bars(B, "shown", cities, T.district_color(x), Mx.weighted_rate(B, col)), key="q1_band_cities")
+    ui.unit("עמודה = עיר, מהשיעור הנמוך לגבוה. קו מקווקו = השיעור של כל הערים יחד (משוקלל לפי תושבים).")
+
+
 def part_a():
     ui.section("האם בערים שבהן התושבים מרגישים פחות בטוחים יש יותר פשיעה מדווחת?")
     c1, _ = ui.filter_bar([1, 3])
@@ -59,9 +76,20 @@ def part_a():
         ui.finding(f"ברמה הנמוכה של תחושת הביטחון השיעור המשוקלל הוא <b>{levels[0]['rate_total']:.1f}</b> רשומות לכל 1,000 תושבים, "
                    f"ברמה הבינונית <b>{levels[1]['rate_total']:.1f}</b> וברמה הגבוהה <b>{levels[2]['rate_total']:.1f}</b> ({year}, {len(S)} ערים).")
         flows = Mx.sankey_flows(S, SURVEY_VAR, CATS, T.DISTRICT_ORDER)
-        ui.chart(C.sankey(levels, flows, CATS, LAB, SURVEY_LABEL), key="q1_sankey")
-        ui.unit("משמאל: רמת תחושת הביטחון, וליד כל רמה השיעור שלה (רשומות לכל 1,000 מתושביה); באמצע: המחוז; מימין: קטגוריית העבירה. "
-                "רוחב הרצועה = רשומות עבירה לכל 1,000 תושבים של כל הערים בתרשים יחד, ולכן רמה עם ערים גדולות רחבה גם כשהשיעור שלה נמוך.")
+        links = flows["links"]
+        picked = f"q1_band_{year}"                      # per year: the bands of another year are other bands
+        i = st.session_state.get(picked)
+        band = links[i] if i is not None and i < len(links) else None
+        lit = Mx.band_path(links, (band["level"], band["district"], band["cat"])) if band else None
+        shares = Mx.district_shares(links, band["district"]) if band else None
+        ui.caption_at(st, "לחיצה על פס מדגישה את כל המסלול שלו, מציגה ליד כל עבירה את האחוז שלה, ופותחת מתחת לתרשים גרף של הערים. לחיצה נוספת, או לחיצה על מקום ריק, מבטלת.")
+        ui.chart(C.sankey(levels, flows, LAB, lit, shares), key="q1_sankey")
+        ui.clicks("q1_sankey", picked, bands=True)
+        ui.unit("גובה כל רמה = שיעור הפשיעה שלה: רשומות עבירה לכל 1,000 מתושביה, ולכן אפשר להשוות בין הרמות גם כשמספר התושבים בהן שונה. "
+                "צבע = מחוז. עובי פס = כמה רשומות לכל 1,000 תושבי הרמה עוברות בו. גובה של מחוז או של קטגוריה מסכם כמה רמות, ואינו השיעור שלהם.")
+        if band:
+            ui.unit(f"האחוז ליד כל עבירה = החלק שלה מתוך כל העבירות במחוז {band['district']} (בערים שלו שבסקר). שבעת האחוזים מסתכמים ל-100%.")
+            band_cities(S, band, levels)
 
 # ---------------------------------------------------------------- B: economy
 def part_b():
@@ -76,9 +104,12 @@ def part_b():
     var = st.radio("המשתנה בציר האופקי", list(XVARS), format_func=lambda v: XVARS[v]["name"], horizontal=True, key="q1_xvar")
     X = XVARS[var]
     ref = data.q1_meta()["refyears"][str(year)][var]
+    # the clicked group; another filter or variable makes other groups, so each combination keeps its own click
+    picked_key = f"q1_col_{year}_{var}_{min_pop}_{'_'.join(str(DISTRICTS.index(d)) for d in sorted(sel_d))}"
+    picked = st.session_state.get(picked_key)
     if var == "ses":
         comp = Mx.ses_composition(F, CATS)
-        chart = C.ses_composition(comp, CATS, LAB, x_title=f"אשכול חברתי־כלכלי (1 = הנמוך ביותר), מדד {ref}")
+        chart = C.ses_composition(comp, CATS, LAB, picked=picked, x_title=f"אשכול חברתי־כלכלי (1 = הנמוך ביותר), מדד {ref}")
         where = lambda r: f"באשכול <b>{int(r['ses'])}</b>"
     else:
         k = Mx.n_groups(len(F))
@@ -88,7 +119,7 @@ def part_b():
         rng = [X["fmt"](lo, hi) for lo, hi in ranges]
         if len(set(rng)) < len(rng):        # two narrow groups that read the same: number them, or the axis would merge them
             rng = [f"{i + 1}: {r}" for i, r in enumerate(rng)]
-        chart = C.ses_composition(comp, CATS, LAB, x_title=f"{X['axis']} ({ref}), {k} קבוצות שוות בגודלן", ticks=rng,
+        chart = C.ses_composition(comp, CATS, LAB, picked=picked, x_title=f"{X['axis']} ({ref}), {k} קבוצות שוות בגודלן", ticks=rng,
                                   heads=[f"{X['name']}: {r}{X['unit']}" for r in rng])
         where = lambda r: f"בקבוצה שבה {X['subject']} <b>{rng[int(r['group'])]}{X['unit']}</b>"
     hi, lo = comp.loc[comp["rate"].idxmax()], comp.loc[comp["rate"].idxmin()]
@@ -103,27 +134,14 @@ def part_b():
                    f"והנמוך ביותר {where(lo)} ({lo['rate']:.1f}{few(lo)}). "
                    f"מתאם ספירמן בין {X['short']} לשיעור: <b>{T.stat(f'ρ = {rho:.2f}')}</b> ({words}; {p_text}), "
                    f"על {n} רשויות, כל אחת פעם אחת.")
+    ui.caption_at(st, "לחיצה על נקודה מדגישה את העמודה שלה. לחיצה נוספת, או לחיצה על מקום ריק, מבטלת.")
     ui.chart(chart, key="q1_comp")
+    ui.clicks("q1_comp", picked_key)
     ui.unit("למעלה: השיעור המשוקלל של כל קבוצה, עם טווח 95%, ומעליו מספר הרשויות. למטה: הרכב שבע הקטגוריות באחוזים."
             + ("" if var == "ses" else f" הקבוצות: הרשויות שבסינון, מסודרות לפי {X['subject']} ומחולקות ל-{len(comp)} קבוצות כמעט שוות בגודלן."))
 
-# ---------------------------------------------------------------- C: districts
+# ---------------------------------------------------------------- C: composition clusters and socio-economic groups
 def part_c():
-    ui.section("איך מתפזר שיעור הפשיעה בתוך כל מחוז?")
-    c1, c2 = ui.filter_bar(2)
-    year = c1.selectbox("שנה", YEARS, key="q1_year")
-    min_pop = c2.selectbox("גודל אוכלוסייה", POPS, key="q1_minpop", format_func=pop_words)
-    F = year_rows(year, None, min_pop)
-    if len(F) < 3:
-        return
-    stats = {d: Mx.box_stats(g["rate"]) for d, g in F.groupby("district")}
-    top_d, top = max(stats.items(), key=lambda kv: kv[1]["median"])
-    ui.finding(f"החציון הגבוה ביותר: <b>מחוז {top_d}</b>, {top['median']:.1f} רשומות לכל 1,000 תושבים ({ui.count(top['n'], 'רשות אחת', 'רשויות')}).")
-    ui.chart(C.box_by_district(F), key="q1_box")
-    ui.unit("נקודה = רשות. הקו בקופסה = חציון; הקופסה = מהרביעון התחתון עד העליון.")
-
-# ---------------------------------------------------------------- D: composition clusters and socio-economic groups
-def part_d():
     A, CL = data.q2(), data.q2_clusters()
     NAMES = dict(zip(A["key"], A["name"]))
     ui.section("האם רשויות עם הרכב עבירות דומה דומות גם במצב החברתי־כלכלי?")
@@ -204,7 +222,7 @@ def part_d():
         ui.note(" ".join(notes))
 
 
-for tab, part in ((tab_a, part_a), (tab_b, part_b), (tab_c, part_c), (tab_d, part_d)):
+for tab, part in ((tab_a, part_a), (tab_b, part_b), (tab_c, part_c)):
     if tab.open:
         with tab:
             part()
